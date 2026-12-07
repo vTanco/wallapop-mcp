@@ -165,6 +165,8 @@ npm test            # compila y ejecuta los tests
 npm run inspector   # prueba las herramientas en el MCP Inspector
 ```
 
+**Publicar una versión:** `npm version patch` (o `minor`) y `git push --follow-tags`. GitHub Actions pasa los tests y publica en npm con firma de procedencia, sin tokens.
+
 Se agradecen las issues y los PR. Si Wallapop cambia algo y una herramienta deja de funcionar, abre una issue con el error que devuelve; nunca incluyas tus cookies.
 
 ## Créditos
