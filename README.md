@@ -1,95 +1,187 @@
-# Wallapop MCP Server
+<div align="center">
 
-Hybrid, unofficial MCP server for the Wallapop marketplace, built in TypeScript.
+# wallapop-mcp
 
-- **HTTP primary**: reverse-engineered calls to the private `api.wallapop.com` v3 endpoints
-- **SSR fallback**: `__NEXT_DATA__` scraping of `es.wallapop.com` pages (item details, seller profiles)
-- **Playwright fallback**: off-screen headed browser as last resort (Wallapop's CDN blocks headless Chrome)
-- **Authentication**: optional email/password or browser-cookie import for favorites, saved searches, chat and offers (token refresh + session persistence)
+**Wallapop dentro de Claude.** Busca en toda España, haz estudios de precio en un minuto,<br>
+comprueba a los vendedores y negocia por chat, sin salir de la conversación.
 
-> Unofficial and unaffiliated. Uses Wallapop's undocumented API, which can change or block traffic at any time — use at your own risk, keep request volume low, and respect their Terms of Service.
+[![npm](https://img.shields.io/npm/v/@vtanco/wallapop-mcp?color=13c1ac&label=npm)](https://www.npmjs.com/package/@vtanco/wallapop-mcp)
+[![license](https://img.shields.io/badge/license-MIT-13c1ac)](LICENSE)
+[![node](https://img.shields.io/badge/node-%E2%89%A520-13c1ac)](https://nodejs.org)
+[![MCP](https://img.shields.io/badge/Model_Context_Protocol-server-13c1ac)](https://modelcontextprotocol.io)
 
-## Tools
+[Qué hace](#qué-hace) · [Instalación](#instalación) · [Iniciar sesión](#iniciar-sesión) · [Herramientas](#herramientas) · [Configuración](#configuración) · [English](#english)
 
-| Tool | Auth | Description |
-|---|---|---|
-| `search_products` | – | Keyword search with category / price / location / radius / sort filters, cursor pagination (`nextPage`), reserved items filtered out |
-| `scan_products` | – | Multi-query keyword scan with dedupe, price filtering and scam-flagging (shippable listings) |
-| `get_listing` | – | Full listing detail: description, condition, price, images, views, favorites, seller, shipping |
-| `get_seller` | – | Seller profile by id or web slug: rating (0–100), sold/published counts, registration date, location |
-| `list_categories` | – | Marketplace category tree with ids |
-| `server_status` | – | Health / auth / browser-fallback status |
-| `favorite_listing` / `unfavorite_listing` | required | Favorites by numeric id, web slug or item URL (API + browser fallback) |
-| `get_saved_searches` / `create_saved_search` / `delete_saved_search` | required | Saved search alerts |
-| `list_conversations` | required | Chat inbox: other user, item, unread count, last message |
-| `get_messages` | required | Full message history of a conversation |
-| `send_message` | required | Send a chat message (real-time channel) |
-| `make_offer` | required | Send a purchase offer (EUR) — seller gets it in chat and can accept/reject. Blocks in-person-only listings outside your pickup radius and reports the real total (offer + Wallapop protection + shipping) |
+</div>
 
-## Quick start
+---
 
-```bash
-git clone <this-repo>
-cd WallpopMCP
-npm install
-npm run build
-cp .env.example .env   # fill in your keys (see Configuration)
-npm run smoke          # live sanity check against the API
-```
+> [!NOTE]
+> Proyecto **no oficial**, sin relación con Wallapop. Usa la API interna de la web, que puede cambiar en cualquier momento. Úsalo con cabeza y respetando las condiciones de uso de Wallapop.
 
-### Connect to an MCP client
+## Qué hace
 
-```bash
-# Claude Code (stdio)
-claude mcp add wallapop -- node /absolute/path/to/WallpopMCP/dist/index.js
-```
+Pídeselo a Claude (o a cualquier cliente MCP) con tus palabras:
 
-```bash
-# Inspector (browse tools interactively)
-npm run inspector
-```
-
-## Configuration (`.env`, see `.env.example`)
-
-| Variable | Purpose |
+| Tú dices | Lo que pasa |
 |---|---|
-| `WALLAPOP_EMAIL` / `WALLAPOP_PASSWORD` | Enable auth tools (favorites, saved searches, chat, offers) |
-| `WALLAPOP_COOKIES_FILE` | Optional JSON array of browser cookies (`[{ name, value }]`) exported from a logged-in session — the most reliable authenticated path |
-| `WALLAPOP_DEFAULT_LAT` / `LNG` / `DISTANCE_KM` | Default search location (Barcelona center) |
-| `WALLAPOP_SESSION_FILE` | Token/cookie persistence (default `./wallapop-session.json`, gitignored) |
-| `WALLAPOP_RATE_DELAY_MS` | Min delay between API calls (default 600) |
-| `WALLAPOP_MAX_RESULTS` | Search results cap, 1–200 (default 200) |
-| `WALLAPOP_PICKUP_LAT` / `LNG` / `RADIUS_KM` | Your pickup location — `make_offer` refuses in-person-only listings outside this radius |
-| `WALLAPOP_PROTECTION_PCT` / `WALLAPOP_SHIPPING_FEE_EUR` | Wallapop protection fee % (≈8–10) and shipping fee (≈3–5) used to report the real total of an offer |
-| `WALLAPOP_BROWSER` | `auto` (default) \| `chrome` \| `msedge` \| `chromium` \| `off` |
+| *"Haz un estudio de mercado de la Fujifilm X100VI en toda España"* | Busca todas las variantes del nombre, descarta accesorios y precios cebo, y te da la mediana y los cuartiles por estado, una guía de oferta y los mejores anuncios para negociar |
+| *"¿Es fiable el vendedor de este anuncio?"* | Valoración, número de reseñas, ventas, antigüedad y denuncias recibidas |
+| *"Escríbele preguntando cuántos disparos tiene"* | Abre el chat con el vendedor y envía el mensaje, aunque nunca hayáis hablado |
+| *"¿Me ha contestado alguien?"* | Solo los chats pendientes, con sus últimos mensajes |
+| *"Ofrécele 1.450 €"* | Envía la oferta desde la app, con la protección de Wallapop |
 
-> Note: `WALLAPOP_EMAIL`/`WALLAPOP_PASSWORD` may fail for accounts with MFA or Keycloak flows — in that case export cookies from a logged-in browser into `WALLAPOP_COOKIES_FILE` (a JSON array of cookie objects) and the server will use them directly.
+<details>
+<summary><b>Ejemplo real de estudio de mercado</b></summary>
 
-## How it works
+```text
+Fujifilm X100VI · toda España · 204 anuncios → 42 son la cámara
+  Como nueva   n=28   mediana 1.650 €   cuartil bajo 1.580 €
+  Nueva        n=4    mediana 1.815 €
+  Buen estado  n=4    mediana 1.580 €
 
-### Search (two-step API flow)
-1. `GET /api/v3/search/components` → `search_id`
-2. `GET /api/v3/search/section` (40 items/page) → `meta.next_page` JWT; the server packs `search_id` + cursor into an opaque `nextPage` token so clients just pass it back.
+Guía: abrir en 1.430–1.530 €, buen cierre 1.580 €, no pasar de 1.650 €
 
-### Chat & offers
-- Messages are sent through the real-time channel (PubNub) and also land in the inbox API (`/bff/messaging/inbox`) — both verified end-to-end.
-- Offers are created via `POST /api/v3/delivery/buyer/offers` with a client-generated offer id; sellers receive them in the conversation.
+Candidatos
+  1.550 € Santurtzi   58 días · 47 favoritos · ★4,9 con 45 reseñas · a 126 km → ofrecer 1.430 €
+  1.400 € Alcobendas  683 días · ★5 con 22 reseñas                           → ofrecer 1.370 €
 
-### Authentication
-- Tries `POST /api/v3/access/login` → stores access/refresh tokens + cookies to the session file, refreshes via `POST /api/v3/access/refresh` when the JWT is about to expire.
-- Falls back to an automated browser login; MFA challenges are detected and surfaced as an error (complete it manually, then export cookies to `WALLAPOP_COOKIES_FILE`).
+Alertas
+  1.290 € "con fallo hot mirror"  precio muy por debajo del resto
+  1.500 € vendedor sin reseñas ni ventas
+  5 €     "Edición Limitada"      precio cebo, fuera de las estadísticas
+```
 
-### Fallback chain
-1. API request with browser-like headers, UA rotation, exponential back-off on 429, and `X-Signature` retry on 403
-2. SSR HTML scraping (`es.wallapop.com/item/...`, `/user/...`) — richer data for sellers (ratings, counters)
-3. Off-screen headed Chrome via Playwright (captures `api.wallapop.com` XHR responses) — Wallapop's CDN blocks headless mode, so never use `WALLAPOP_BROWSER=chromium` without manual browser downloads; `auto` prefers installed Chrome/Edge
+</details>
 
-### Notes and known limits
-- `search_products` price filtering (`minPrice`/`maxPrice`) and radius filtering (`distance_in_km`) are API-side parameters.
-- `favorite_listing`/`unfavorite_listing` use best-effort endpoint candidates — verify with your account; endpoints change.
-- Item `condition` is only reliably available via `get_listing` (search results usually omit it).
-- Some sellers disable offers — `make_offer` surfaces a 409 error in that case.
-## License
+## Instalación
 
-MIT � see [LICENSE](LICENSE). Unofficial project, not affiliated with or endorsed by Wallapop.
+Necesitas **Node.js 20 o superior**.
 
+**Claude Code**
+
+```bash
+claude mcp add wallapop -- npx -y @vtanco/wallapop-mcp
+```
+
+**Claude Desktop, Cursor y otros clientes.** Añade esto a su configuración de servidores MCP (en Claude Desktop: *Ajustes → Desarrollador → Editar configuración*):
+
+```json
+{
+  "mcpServers": {
+    "wallapop": {
+      "command": "npx",
+      "args": ["-y", "@vtanco/wallapop-mcp"],
+      "env": {
+        "WALLAPOP_DEFAULT_LAT": "40.4168",
+        "WALLAPOP_DEFAULT_LNG": "-3.7038"
+      }
+    }
+  }
+}
+```
+
+Sin iniciar sesión ya puedes buscar, estudiar precios y consultar anuncios y vendedores.
+
+## Iniciar sesión
+
+Para chatear, ofertar o gestionar favoritos, el MCP usa la sesión de tu navegador. **Tu contraseña nunca pasa por él.**
+
+1. Entra en [es.wallapop.com](https://es.wallapop.com) con tu cuenta (vale también con Google o Apple).
+2. Instala la extensión [Cookie-Editor](https://cookie-editor.com) y, con Wallapop abierto, pulsa **Export → JSON**.
+3. Guarda las cookies con un comando:
+
+```bash
+pbpaste | npx -y @vtanco/wallapop-mcp import-cookies
+```
+
+En Linux usa `xclip -o` y en Windows `Get-Clipboard` en lugar de `pbpaste`, o pásale un fichero: `npx -y @vtanco/wallapop-mcp import-cookies cookies.json`.
+
+4. Reinicia tu cliente MCP.
+
+Las cookies se guardan en `~/.wallapop-mcp/cookies.json` con permisos solo para tu usuario. La sesión se renueva sola cada hora y dura semanas; cuando caduque, repite los pasos 2 y 3.
+
+> [!WARNING]
+> Esas cookies dan acceso a tu cuenta. No las pegues en chats, issues ni repositorios. Si se te escapan, cierra la sesión en Wallapop y vuelve a entrar.
+
+## Herramientas
+
+#### Buscar y analizar (sin login)
+
+| Herramienta | Para qué |
+|---|---|
+| `market_study` | Estudio de precios de un producto en una llamada: estadísticas por estado, guía de oferta, candidatos con motivos y alertas |
+| `search_products` | Búsqueda con filtros de categoría, precio, ubicación, radio y orden |
+| `scan_products` | Varias búsquedas a la vez, sin duplicados y con aviso de posibles estafas |
+| `get_listing` | Ficha completa de un anuncio |
+| `get_seller` | Vendedor: ★ media, reseñas, puntuación 0–100, ventas, compras y denuncias |
+| `list_categories` | Categorías y sus ids |
+
+#### Chat y compras (con login)
+
+| Herramienta | Para qué |
+|---|---|
+| `start_conversation` | Escribir a un vendedor por primera vez |
+| `get_unread` | Chats que esperan tu respuesta, con sus últimos mensajes |
+| `list_conversations` · `get_messages` | Bandeja de entrada y conversación completa |
+| `send_message` | Responder en un chat existente |
+| `make_offer` | Enviar una oferta de compra (si la aceptan, se paga) |
+| `favorite_listing` · `unfavorite_listing` | Favoritos |
+| `get_saved_searches` · `create_saved_search` · `delete_saved_search` | Alertas de búsqueda |
+| `server_status` · `refresh_session` | Estado de la sesión |
+
+> [!TIP]
+> Pide a tu asistente que **te enseñe cada mensaje y oferta antes de enviarlos**. Las herramientas que escriben están marcadas como no idempotentes para que los clientes MCP pidan confirmación.
+
+## Configuración
+
+Todo es opcional. Usa variables de entorno en la configuración de tu cliente MCP, o un fichero `~/.wallapop-mcp/.env` (tienes una plantilla en [`.env.example`](.env.example)).
+
+| Variable | Por defecto | Qué hace |
+|---|---|---|
+| `WALLAPOP_DEFAULT_LAT` · `WALLAPOP_DEFAULT_LNG` | Barcelona | Punto desde el que se busca |
+| `WALLAPOP_DEFAULT_DISTANCE_KM` | `50` | Radio de `search_products` (`market_study` usa 1.500 km, toda España) |
+| `WALLAPOP_PICKUP_LAT` · `WALLAPOP_PICKUP_LNG` | — | Tu punto de recogida: distancias en los estudios y control de ofertas en mano |
+| `WALLAPOP_PICKUP_RADIUS_KM` | — | Hasta dónde irías a recoger en persona |
+| `WALLAPOP_COOKIES_FILE` | `~/.wallapop-mcp/cookies.json` | Cookies de sesión |
+| `WALLAPOP_CONFIG_DIR` | `~/.wallapop-mcp` | Carpeta de configuración y sesión |
+| `WALLAPOP_RATE_DELAY_MS` | `600` | Pausa mínima entre peticiones; sé amable con Wallapop |
+| `WALLAPOP_BROWSER` | `auto` | Navegador de respaldo (`chrome`, `msedge`, `chromium`, `off`) |
+
+## Cómo funciona
+
+- **Búsqueda y fichas:** la API v3 que usa la web, con la página del anuncio como respaldo y, en último caso, un Chrome oculto.
+- **Sesión:** la cookie de la web se canjea por un token de acceso que dura una hora y se renueva solo.
+- **Chat:** igual que la web: se abre la conversación del anuncio y los mensajes se publican por su canal de tiempo real.
+- **Estudio de mercado:** cada variante del nombre se busca con los cuatro órdenes, porque Wallapop limita los resultados de cada lista. Solo se queda con títulos que contienen el modelo exacto (`X100VI` sí, `X100V` no), lee ficha y vendedor de los 60 más baratos y calcula cuartiles por estado.
+
+## Desarrollo
+
+```bash
+git clone https://github.com/vTanco/wallapop-mcp.git
+cd wallapop-mcp
+npm install
+npm test            # compila y ejecuta los tests
+npm run inspector   # prueba las herramientas en el MCP Inspector
+```
+
+Se agradecen las issues y los PR. Si Wallapop cambia algo y una herramienta deja de funcionar, abre una issue con el error que devuelve; nunca incluyas tus cookies.
+
+## Créditos
+
+Basado en [WallpopMCP](https://github.com/AdeiTamayo/WallpopMCP) de **Adei Tamayo**, que hizo el trabajo de ingeniería inversa inicial. Este fork añade el inicio de sesión con cookies, el primer mensaje a vendedores, la valoración de vendedores, `market_study`, `get_unread` y la instalación con `npx`.
+
+Licencia [MIT](LICENSE).
+
+---
+
+## English
+
+**wallapop-mcp** is an unofficial [MCP](https://modelcontextprotocol.io) server for Wallapop, the Spanish second-hand marketplace. It lets Claude or any MCP client search all of Spain, run one-call price studies (median and quartiles by condition, an offer guide, negotiation candidates and scam flags), check seller ratings, message sellers for the first time, track unread chats and send offers.
+
+```bash
+claude mcp add wallapop -- npx -y @vtanco/wallapop-mcp
+pbpaste | npx -y @vtanco/wallapop-mcp import-cookies   # optional: log in with your browser cookies
+```
+
+Search and analysis work without logging in. For chat and offers, export your es.wallapop.com cookies as JSON (Cookie-Editor) and import them as shown; they stay in `~/.wallapop-mcp/` on your machine. It is not affiliated with Wallapop, and the internal API it uses may change at any time.
