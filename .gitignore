@@ -5,3 +5,5 @@ wallapop-session.json
 .env
 *.log
 scripts-private/
+cookies.json
+*.cookies.json

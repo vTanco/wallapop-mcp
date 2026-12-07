@@ -98,6 +98,7 @@ export class SessionManager {
       if (exp === undefined || exp > Date.now() + 60000) return;
       if (this.session.refreshToken && (await this.refresh())) return;
     }
+    if (this.session.cookies["__Secure-next-auth.session-token"] && (await this.refresh())) return;
     if (hasCredentials() && (await this.login())) return;
     if (Object.keys(this.session.cookies).length > 0) return;
     throw new WallapopAuthError(
@@ -155,6 +156,37 @@ export class SessionManager {
 
   async refresh(): Promise<boolean> {
     if (!this.session.refreshToken && !this.session.cookies["__Secure-next-auth.session-token"]) return false;
+    // Wallapop web (next-auth): GET /api/auth/session with the session cookie returns a fresh JWT access token.
+    if (this.session.cookies["__Secure-next-auth.session-token"]) {
+      try {
+        const cookieHeader = Object.entries(this.session.cookies).map(([k, v]) => `${k}=${v}`).join("; ");
+        const res = await fetch("https://es.wallapop.com/api/auth/session", {
+          headers: {
+            cookie: cookieHeader,
+            accept: "application/json",
+            "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+          },
+        });
+        if (res.ok) {
+          const j = (await res.json()) as { token?: string };
+          for (const sc of res.headers.getSetCookie?.() ?? []) {
+            const [pair] = sc.split(";");
+            const i = pair.indexOf("=");
+            if (i > 0) this.session.cookies[pair.slice(0, i).trim()] = pair.slice(i + 1);
+          }
+          if (j.token) {
+            this.session.accessToken = j.token;
+            const exp = decodeJwtExp(j.token);
+            if (exp) this.session.expiresAt = exp;
+            this.dirty = true;
+            this.persist();
+            return true;
+          }
+        }
+      } catch {
+        /* fall through to the legacy refresh endpoint */
+      }
+    }
     try {
       const res = await apiRequest({
         method: "POST",
