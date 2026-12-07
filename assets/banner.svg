@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-labelledby="t d">
+  <title id="t">wallapop-mcp</title>
+  <desc id="d">Wallapop dentro de Claude: busca en toda España, estudia precios, comprueba vendedores y negocia por chat.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B8F80"/>
+      <stop offset="0.55" stop-color="#13C1AC"/>
+      <stop offset="1" stop-color="#4FDCC8"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#043B35" flood-opacity="0.28"/>
+    </filter>
+    <clipPath id="frame"><rect width="1280" height="440" rx="28"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="440" fill="url(#bg)"/>
+    <!-- soft decorative rings -->
+    <g fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2">
+      <circle cx="1130" cy="-40" r="210"/>
+      <circle cx="1130" cy="-40" r="290"/>
+      <circle cx="40" cy="470" r="170"/>
+      <circle cx="40" cy="470" r="240"/>
+    </g>
+  </g>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <!-- left: title block -->
+    <g transform="translate(72 0)">
+      <rect y="92" width="252" height="34" rx="17" fill="#FFFFFF" fill-opacity="0.18"/>
+      <text x="126" y="115" text-anchor="middle" font-size="14" font-weight="700" letter-spacing="2" fill="#FFFFFF">MCP SERVER · NO OFICIAL</text>
+
+      <text y="210" font-size="78" font-weight="800" letter-spacing="-2" fill="#FFFFFF">wallapop-mcp</text>
+      <text y="262" font-size="32" font-weight="600" fill="#FFFFFF">Wallapop dentro de Claude</text>
+
+      <g font-size="19" font-weight="600" fill="#FFFFFF">
+        <g transform="translate(0 302)">
+          <rect width="146" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
+          <text x="73" y="25" text-anchor="middle">Toda España</text>
+        </g>
+        <g transform="translate(158 302)">
+          <rect width="178" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
+          <text x="89" y="25" text-anchor="middle">Estudio de precios</text>
+        </g>
+        <g transform="translate(348 302)">
+          <rect width="136" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
+          <text x="68" y="25" text-anchor="middle">Vendedores</text>
+        </g>
+        <g transform="translate(496 302)">
+          <rect width="170" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
+          <text x="85" y="25" text-anchor="middle">Chat y ofertas</text>
+        </g>
+      </g>
+    </g>
+
+    <!-- right: chat mock -->
+    <g transform="translate(800 52)" filter="url(#shadow)">
+      <rect width="412" height="336" rx="22" fill="#FFFFFF"/>
+      <!-- window bar -->
+      <circle cx="26" cy="24" r="6" fill="#FF6B5B"/>
+      <circle cx="46" cy="24" r="6" fill="#FFC145"/>
+      <circle cx="66" cy="24" r="6" fill="#2BD17E"/>
+      <line x1="0" y1="46" x2="412" y2="46" stroke="#E8EEF0"/>
+
+      <!-- user bubble -->
+      <rect x="112" y="64" width="276" height="46" rx="16" fill="#13C1AC"/>
+      <text x="250" y="93" text-anchor="middle" font-size="15" font-weight="600" fill="#FFFFFF">¿Cuánto vale una X100VI?</text>
+
+      <!-- tool chip -->
+      <rect x="24" y="126" width="168" height="26" rx="13" fill="#EAF8F6"/>
+      <circle cx="40" cy="139" r="5" fill="#13C1AC"/>
+      <text x="52" y="144" font-size="13" font-weight="600" fill="#0B8F80" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">market_study</text>
+
+      <!-- answer card -->
+      <rect x="24" y="164" width="364" height="148" rx="16" fill="#F5F8F9"/>
+      <text x="44" y="192" font-size="13" font-weight="700" fill="#5B6B73" letter-spacing="1">COMO NUEVA · 28 ANUNCIOS</text>
+      <!-- mini histogram -->
+      <g fill="#13C1AC">
+        <rect x="44"  y="262" width="18" height="12" rx="3" fill-opacity="0.45"/>
+        <rect x="68"  y="252" width="18" height="22" rx="3" fill-opacity="0.45"/>
+        <rect x="92"  y="240" width="18" height="34" rx="3" fill-opacity="0.7"/>
+        <rect x="116" y="214" width="18" height="60" rx="3"/>
+        <rect x="140" y="222" width="18" height="52" rx="3"/>
+        <rect x="164" y="236" width="18" height="38" rx="3" fill-opacity="0.7"/>
+        <rect x="188" y="254" width="18" height="20" rx="3" fill-opacity="0.45"/>
+      </g>
+      <line x1="44" y1="282" x2="206" y2="282" stroke="#CFD9DD" stroke-width="2"/>
+      <text x="232" y="228" font-size="13" fill="#5B6B73">Mediana</text>
+      <text x="232" y="252" font-size="24" font-weight="800" fill="#1B2B34">1.650 €</text>
+      <text x="232" y="280" font-size="13" fill="#5B6B73">Buen cierre</text>
+      <text x="318" y="280" font-size="13" font-weight="700" fill="#0B8F80">1.580 €</text>
+      <text x="44" y="300" font-size="12" fill="#8A9AA2">1.290 €</text>
+      <text x="206" y="300" text-anchor="end" font-size="12" fill="#8A9AA2">1.800 €</text>
+    </g>
+  </g>
+</svg>
