@@ -6,7 +6,7 @@ import { SessionManager } from "../client/auth.js";
 import { config, hasSessionFile } from "../config.js";
 import { getSavedSearches, createSavedSearch, deleteSavedSearch } from "../client/savedSearches.js";
 import { favoriteListing, unfavoriteListing, resolveApiId } from "../client/favorites.js";
-import { getConversations, getConversationMessages, sendMessage, makeOffer, evaluateOfferTarget } from "../client/chat.js";
+import { getConversations, getConversationMessages, sendMessage, startConversation, makeOffer, evaluateOfferTarget } from "../client/chat.js";
 import { getListingById } from "../client/items.js";
 import { browserClient } from "../fallback/browserClient.js";
 import { WallapopError } from "../types.js";
@@ -512,6 +512,35 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
       try {
         await sendMessage(session, args.conversationId, args.text);
         return textResult({ sent: true, conversationId: args.conversationId, text: args.text });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "start_conversation",
+    {
+      title: "Message a seller about a listing",
+      annotations: A_CREATE,
+      description:
+        "Open a chat with the seller of a listing and send the first message (works even if you have never talked to them). If a conversation for that item already exists, Wallapop reuses it. Returns the conversationId to use with get_messages and send_message. Auth required.",
+      inputSchema: {
+        itemId: z.string().describe("Listing web slug, full item URL or API hash"),
+        text: z.string().min(1).describe("First message to send to the seller"),
+      },
+    },
+    async (args) => {
+      try {
+        const itemHash = await resolveApiId(session, args.itemId);
+        if (!itemHash) {
+          throw new WallapopError(
+            "Could not resolve the item API hash. Use the web slug or full item URL (e.g. https://es.wallapop.com/item/<slug>-<id>).",
+            "NO_API_ID"
+          );
+        }
+        const result = await startConversation(session, itemHash, args.text);
+        return textResult({ ...result, text: args.text });
       } catch (err) {
         return errorResult(err);
       }

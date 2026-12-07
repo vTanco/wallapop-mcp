@@ -176,6 +176,56 @@ export async function sendMessage(session: SessionManager, conversationHash: str
   return true;
 }
 
+export interface StartedConversation {
+  conversationId: string;
+  itemId: string;
+  otherUserId: string;
+  channel: string;
+  createdDate?: number;
+  messageSent: boolean;
+}
+
+/**
+ * Open (or reuse) the buyer conversation for an item and send the first message.
+ * Mirrors the web chat: POST api/v3/instant-messaging/conversation {item_hash_id}
+ * returns the conversation id, the seller id and the PubNub channel.
+ */
+export async function startConversation(
+  session: SessionManager,
+  itemHash: string,
+  text: string
+): Promise<StartedConversation> {
+  await session.ensureFreshToken();
+  const res = await apiRequest({
+    method: "POST",
+    path: "/api/v3/instant-messaging/conversation",
+    body: { item_hash_id: itemHash },
+    ...session.authHeaders(),
+  });
+  const body = (res.json ?? {}) as Record<string, unknown>;
+  const data = (body.data ?? body) as Record<string, unknown>;
+  const conversationId = String(data.conversation_id ?? data.conversationId ?? "");
+  const channel = String(data.channel ?? "");
+  const otherUserId = String(data.other_user_id ?? data.otherUserId ?? "");
+  if (!conversationId || !channel || !otherUserId) {
+    throw new WallapopError(
+      `Unexpected response when opening the conversation: ${JSON.stringify(body).slice(0, 300)}`,
+      "CONV_CREATE"
+    );
+  }
+  const inbox = await getInbox(session);
+  const pn = await getPnToken(session);
+  await publishMessage(pn.token, channel, inbox.user_hash, otherUserId, conversationId, text);
+  return {
+    conversationId,
+    itemId: String(data.item_id ?? itemHash),
+    otherUserId,
+    channel,
+    createdDate: typeof data.created_date === "number" ? data.created_date : undefined,
+    messageSent: true,
+  };
+}
+
 export interface OfferResult {
   offerId: string;
   itemIds: string[];
