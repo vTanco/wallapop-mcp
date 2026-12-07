@@ -176,6 +176,48 @@ export async function sendMessage(session: SessionManager, conversationHash: str
   return true;
 }
 
+export interface PendingConversation {
+  conversationId: string;
+  withUser: ChatUser;
+  item?: ChatItem | null;
+  unread: number;
+  awaitingYourReply: boolean;
+  lastMessageAt?: number;
+  recentMessages: Array<{ fromSelf: boolean; text: string; timestamp: number; type?: string }>;
+}
+
+/**
+ * Conversations that need attention: unread messages, or (optionally) the other person
+ * spoke last. Reading the inbox does not mark anything as read.
+ */
+export async function getPendingConversations(
+  session: SessionManager,
+  opts: { includeAwaitingReply?: boolean; sinceHours?: number; recent?: number } = {}
+): Promise<{ totalUnread: number; conversations: PendingConversation[] }> {
+  const { conversations } = await getConversations(session);
+  const since = opts.sinceHours ? Date.now() - opts.sinceHours * 3600_000 : 0;
+  const recent = Math.max(1, Math.min(opts.recent ?? 3, 10));
+  const out: PendingConversation[] = [];
+  for (const c of conversations) {
+    const msgs = [...c.messages].sort((a, b) => a.timestamp - b.timestamp);
+    const last = msgs[msgs.length - 1];
+    const awaiting = Boolean(last && !last.fromSelf);
+    if (!(c.unread > 0 || (opts.includeAwaitingReply && awaiting))) continue;
+    if (since && (!last || last.timestamp < since)) continue;
+    out.push({
+      conversationId: c.hash,
+      withUser: c.withUser,
+      item: c.item,
+      unread: c.unread,
+      awaitingYourReply: awaiting,
+      lastMessageAt: last?.timestamp,
+      recentMessages: msgs.slice(-recent).map((m) => ({ fromSelf: m.fromSelf, text: m.text, timestamp: m.timestamp, type: m.type })),
+    });
+  }
+  out.sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
+  return { totalUnread: out.reduce((s, c) => s + c.unread, 0), conversations: out };
+}
+
 export interface StartedConversation {
   conversationId: string;
   itemId: string;
