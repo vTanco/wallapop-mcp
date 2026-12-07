@@ -6,7 +6,8 @@ import { SessionManager } from "../client/auth.js";
 import { config, hasSessionFile } from "../config.js";
 import { getSavedSearches, createSavedSearch, deleteSavedSearch } from "../client/savedSearches.js";
 import { favoriteListing, unfavoriteListing, resolveApiId } from "../client/favorites.js";
-import { getConversations, getConversationMessages, sendMessage, startConversation, makeOffer, evaluateOfferTarget } from "../client/chat.js";
+import { getConversations, getConversationMessages, getPendingConversations, sendMessage, startConversation, makeOffer, evaluateOfferTarget } from "../client/chat.js";
+import { marketStudy } from "../client/market.js";
 import { getListingById } from "../client/items.js";
 import { browserClient } from "../fallback/browserClient.js";
 import { WallapopError } from "../types.js";
@@ -71,7 +72,7 @@ export function registerPublicTools(server: McpServer): void {
           rateLimitMs: config.rateDelayMs,
           maxResultsCap: config.maxResultsCap,
         };
-        return textResult({ status: "ok", server: { name: "wallapop-mcp", version: "0.1.0" }, session: sessionState });
+        return textResult({ status: "ok", server: { name: "wallapop-mcp", version: "0.2.0" }, session: sessionState });
       } catch (err) {
         return errorResult(err);
       }
@@ -155,6 +156,34 @@ export function registerPublicTools(server: McpServer): void {
       try {
         const result = await hybrid.seller(args.reference);
         return textResult({ source: result.source, seller: result.data });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "market_study",
+    {
+      title: "Market study for a product",
+      annotations: A_READ_REMOTE,
+      description:
+        "Price study of a product across Spain in one call. Searches several spelling variants with every sort order, keeps only the product itself (drops accessories, other models, 'busco' ads and bait prices), reads the cheapest listings and their sellers, and returns: price statistics overall and by condition (new / like_new / used), an offer guide, the best listings to negotiate (with reasons and a suggested opening offer), risk flags, and the listing table. Takes about a minute. Example: query 'fujifilm x100vi'.",
+      inputSchema: {
+        query: z.string().min(2).describe("Product to study, brand + model works best, e.g. 'fujifilm x100vi' or 'iphone 15 pro'"),
+        variants: z.array(z.string()).optional().describe("Extra spellings to search, e.g. ['fuji x100 vi']"),
+        exclude: z.array(z.string()).optional().describe("Extra words that mark a listing as not the product, e.g. ['pantalla', 'placa base']"),
+        minPrice: z.number().optional().describe("Ignore listings below this price (EUR)"),
+        maxPrice: z.number().optional().describe("Ignore listings above this price (EUR)"),
+        distanceKm: z.number().optional().describe("Search radius from the configured origin (default 1500 = all of Spain)"),
+        country: z.string().nullable().optional().describe("Country code to keep (default 'ES'); null keeps all"),
+        enrichLimit: z.number().int().min(0).max(120).optional().describe("How many listings to read in detail with their seller (default 60)"),
+        maxListings: z.number().int().min(5).max(200).optional().describe("Max listings returned in the table (default 60)"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await marketStudy(args));
       } catch (err) {
         return errorResult(err);
       }
@@ -427,6 +456,33 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
             state: heart.state,
           });
         }
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_unread",
+    {
+      title: "Conversations waiting for you",
+      annotations: A_READ_REMOTE,
+      description:
+        "List only the chats that need attention: unread messages and, with includeAwaitingReply, chats where the other person wrote last. Each comes with its last messages, so there is no need to open them one by one. Does not mark anything as read. Auth required.",
+      inputSchema: {
+        includeAwaitingReply: z.boolean().optional().describe("Also include read chats where the other person spoke last (default true)"),
+        sinceHours: z.number().positive().optional().describe("Only chats with activity in the last N hours"),
+        recent: z.number().int().min(1).max(10).optional().describe("How many recent messages to include per chat (default 3)"),
+      },
+    },
+    async (args) => {
+      try {
+        const result = await getPendingConversations(session, {
+          includeAwaitingReply: args.includeAwaitingReply ?? true,
+          sinceHours: args.sinceHours,
+          recent: args.recent,
+        });
+        return textResult(result);
       } catch (err) {
         return errorResult(err);
       }

@@ -1,11 +1,26 @@
 import * as dotenv from "dotenv";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(here, "..", ".env") });
-const projectRoot = path.resolve(here, "..", "..");
+const packageRoot = path.resolve(here, "..");
+
+/** Per-user folder for .env, cookies.json and the session: works the same with npx, a global install or a clone. */
+export const configDir = process.env.WALLAPOP_CONFIG_DIR
+  ? path.resolve(process.env.WALLAPOP_CONFIG_DIR.replace(/^~(?=$|\/)/, os.homedir()))
+  : path.join(os.homedir(), ".wallapop-mcp");
+
+// Environment variables win; then ~/.wallapop-mcp/.env; then a .env next to a cloned checkout.
+dotenv.config({ path: path.join(configDir, ".env"), quiet: true });
+dotenv.config({ path: path.join(packageRoot, ".env"), quiet: true });
+
+/** Expands ~ and resolves relative paths against the config folder, never against the launch directory. */
+function resolvePath(p: string): string {
+  const expanded = p.replace(/^~(?=$|\/)/, os.homedir());
+  return path.isAbsolute(expanded) ? expanded : path.resolve(configDir, expanded);
+}
 
 export interface AppConfig {
   email?: string;
@@ -39,7 +54,13 @@ function bool(name: string, fallback: boolean): boolean {
 }
 
 export function loadConfig(): AppConfig {
-  const sessionFile = process.env.WALLAPOP_SESSION_FILE ?? path.join(projectRoot, "wallapop-session.json");
+  const sessionFile = resolvePath(process.env.WALLAPOP_SESSION_FILE || "session.json");
+  const defaultCookies = path.join(configDir, "cookies.json");
+  const cookiesFile = process.env.WALLAPOP_COOKIES_FILE
+    ? resolvePath(process.env.WALLAPOP_COOKIES_FILE)
+    : fs.existsSync(defaultCookies)
+      ? defaultCookies
+      : undefined;
   const browser = (process.env.WALLAPOP_BROWSER ?? "auto") as AppConfig["browser"];
   const pickupLat = process.env.WALLAPOP_PICKUP_LAT ? Number(process.env.WALLAPOP_PICKUP_LAT) : undefined;
   const pickupLng = process.env.WALLAPOP_PICKUP_LNG ? Number(process.env.WALLAPOP_PICKUP_LNG) : undefined;
@@ -47,11 +68,11 @@ export function loadConfig(): AppConfig {
   return {
     email: process.env.WALLAPOP_EMAIL || undefined,
     password: process.env.WALLAPOP_PASSWORD || undefined,
-    cookiesFile: process.env.WALLAPOP_COOKIES_FILE || undefined,
+    cookiesFile,
     defaultLat: num("WALLAPOP_DEFAULT_LAT", 41.3829),
     defaultLng: num("WALLAPOP_DEFAULT_LNG", 2.1774),
     defaultDistanceKm: num("WALLAPOP_DEFAULT_DISTANCE_KM", 50),
-    sessionFile: path.resolve(sessionFile),
+    sessionFile,
     rateDelayMs: num("WALLAPOP_RATE_DELAY_MS", 600),
     browser: ["auto", "chrome", "msedge", "chromium", "off"].includes(browser) ? browser : "auto",
     maxResultsCap: num("WALLAPOP_MAX_RESULTS", 200),

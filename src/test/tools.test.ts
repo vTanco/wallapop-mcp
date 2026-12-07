@@ -4,8 +4,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { registerPublicTools, registerAuthTools } from "./mcp/tools.js";
-import { SessionManager } from "./client/auth.js";
+import { registerPublicTools, registerAuthTools } from "../mcp/tools.js";
+import { SessionManager } from "../client/auth.js";
 
 const EXPECTED_TOOLS = [
   "server_status",
@@ -14,6 +14,7 @@ const EXPECTED_TOOLS = [
   "get_seller",
   "list_categories",
   "scan_products",
+  "market_study",
   "refresh_session",
   "get_saved_searches",
   "create_saved_search",
@@ -21,7 +22,9 @@ const EXPECTED_TOOLS = [
   "favorite_listing",
   "unfavorite_listing",
   "list_conversations",
+  "get_unread",
   "get_messages",
+  "start_conversation",
   "send_message",
   "make_offer",
 ];
@@ -76,11 +79,11 @@ test("read-only tools are annotated read-only and writers are not", async () => 
   const tools = await buildToolList();
   const byName = new Map(tools.map((t) => [t.name, t]));
 
-  for (const name of ["server_status", "search_products", "get_listing", "get_seller", "list_categories", "scan_products", "get_saved_searches", "list_conversations", "get_messages"]) {
+  for (const name of ["server_status", "search_products", "get_listing", "get_seller", "list_categories", "scan_products", "market_study", "get_saved_searches", "list_conversations", "get_unread", "get_messages"]) {
     assert.equal(byName.get(name)?.annotations?.readOnlyHint, true, `${name} should be read-only`);
   }
 
-  for (const name of ["create_saved_search", "send_message", "make_offer"]) {
+  for (const name of ["create_saved_search", "start_conversation", "send_message", "make_offer"]) {
     const a = byName.get(name)?.annotations;
     assert.equal(a?.readOnlyHint, false, `${name} should not be read-only`);
     assert.equal(a?.idempotentHint, false, `${name} should not be idempotent`);
