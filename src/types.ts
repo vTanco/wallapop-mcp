@@ -90,7 +90,8 @@ export interface SellerInfo {
     longitude?: number;
     approximated?: boolean;
   };
-  ratings?: { reviews?: number };
+  /** reviews: number of reviews received; score: Wallapop reputation score (0-100) */
+  ratings?: { reviews?: number; score?: number };
   ratingAverage?: number;
   counters?: Record<string, number>;
   badgeType?: string | null;

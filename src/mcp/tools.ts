@@ -146,7 +146,7 @@ export function registerPublicTools(server: McpServer): void {
       title: "Get seller information",
       annotations: A_READ_REMOTE,
       description:
-        "Get a Wallapop seller profile by numeric user id (from a listing) or by web slug (e.g. 'sergiof-462579195'): rating, review count, sold/published counts, registration date, location.",
+        "Get a Wallapop seller profile by numeric user id (from a listing) or by web slug (e.g. 'sergiof-462579195'). Returns ratingAverage (0-5 stars), ratings.reviews (number of reviews), ratings.score (Wallapop reputation 0-100), counters (sells, buys, sold, publish, reviews, reports_received), registration date and location.",
       inputSchema: {
         reference: z.string().describe("Seller numeric id or web slug"),
       },

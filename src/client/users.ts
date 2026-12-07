@@ -128,9 +128,60 @@ export function normalizeSeller(raw: Record<string, unknown>): SellerInfo {
   };
 }
 
+export interface SellerStats {
+  ratingAverage?: number;
+  reviews?: number;
+  score?: number;
+  counters: Record<string, number>;
+}
+
+/** Public endpoint: GET /api/v3/users/{id}/stats -> rating_average, ratings[], counters[] (type/value pairs). */
+export async function getSellerStats(id: string): Promise<SellerStats> {
+  const res = await apiRequest({ path: `/api/v3/users/${id}/stats` });
+  const json = (res.json ?? {}) as Record<string, unknown>;
+  const pairs = (list: unknown): Record<string, number> => {
+    const out: Record<string, number> = {};
+    if (Array.isArray(list)) {
+      for (const e of list as Array<Record<string, unknown>>) {
+        if (typeof e?.type === "string" && typeof e.value === "number") out[e.type] = e.value;
+      }
+    }
+    return out;
+  };
+  const counters = pairs(json.counters);
+  const ratings = pairs(json.ratings);
+  return {
+    ratingAverage: typeof json.rating_average === "number" ? json.rating_average : undefined,
+    reviews: counters.reviews,
+    score: ratings.reviews,
+    counters,
+  };
+}
+
+/** Adds rating average, review count, reputation score and counters to a seller. Never throws. */
+export async function withSellerStats(seller: SellerInfo): Promise<SellerInfo> {
+  if (!seller.id) return seller;
+  try {
+    const st = await getSellerStats(seller.id);
+    return {
+      ...seller,
+      ratingAverage: st.ratingAverage ?? seller.ratingAverage,
+      ratings: {
+        ...seller.ratings,
+        ...(st.reviews !== undefined ? { reviews: st.reviews } : {}),
+        ...(st.score !== undefined ? { score: st.score } : {}),
+      },
+      counters: { ...seller.counters, ...st.counters },
+      publishedItemsCount: st.counters.publish ?? seller.publishedItemsCount,
+    };
+  } catch {
+    return seller;
+  }
+}
+
 export async function getSellerById(id: string): Promise<SellerInfo> {
   const res = await apiRequest({ path: `/api/v3/users/${id}` });
   const payload = res.json;
   const raw = (get(payload, ["data"]) ?? get(payload, ["user"]) ?? payload) as Record<string, unknown>;
-  return normalizeSeller(raw);
+  return withSellerStats(normalizeSeller(raw));
 }

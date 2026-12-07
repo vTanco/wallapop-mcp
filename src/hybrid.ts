@@ -1,6 +1,6 @@
 import { searchProducts, buildSearchUrl, type SearchOptions, type SearchResultOutcome } from "./client/search.js";
 import { getListingById, normalizeListingDetail } from "./client/items.js";
-import { getSellerById, normalizeSeller } from "./client/users.js";
+import { getSellerById, normalizeSeller, withSellerStats } from "./client/users.js";
 import { listCategories } from "./client/categories.js";
 import { scrapePage, firstOf } from "./fallback/ssrScrape.js";
 import { browserClient } from "./fallback/browserClient.js";
@@ -209,7 +209,7 @@ export class HybridClient {
         const page = await scrapePage(`/user/${ref}`);
         const raw = firstOf(page.props, ["user", "userProfile", "profile", "seller", "userInfo"]);
         if (raw) {
-          const result = { data: normalizeSeller({ ...raw, userStats: page.props.userStats }), source: "ssr" as const };
+          const result = { data: await withSellerStats(normalizeSeller({ ...raw, userStats: page.props.userStats })), source: "ssr" as const };
           this.sellerCache.set(normalizedKey, { expiresAt: Date.now() + 60000, value: result });
           return result;
         }
@@ -222,7 +222,7 @@ export class HybridClient {
           const payload = resp.json as Record<string, unknown>;
           const rawData = (payload.data ?? payload.user ?? payload) as Record<string, unknown> | null;
           if (rawData && typeof rawData === "object" && "id" in rawData) {
-            const result = { data: normalizeSeller(rawData), source: "browser" as const };
+            const result = { data: await withSellerStats(normalizeSeller(rawData)), source: "browser" as const };
             this.sellerCache.set(normalizedKey, { expiresAt: Date.now() + 60000, value: result });
             return result;
           }
@@ -230,7 +230,7 @@ export class HybridClient {
         const pageProps = extractNextDataFromHtml(html);
         const rawHtml = firstOf(pageProps ?? {}, ["user", "userProfile", "profile", "seller"]);
         if (rawHtml) {
-          const result = { data: normalizeSeller(rawHtml), source: "browser" as const };
+          const result = { data: await withSellerStats(normalizeSeller(rawHtml)), source: "browser" as const };
           this.sellerCache.set(normalizedKey, { expiresAt: Date.now() + 60000, value: result });
           return result;
         }
