@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { config } from "./config.js";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { config, configDir } from "./config.js";
 import { SessionManager } from "./client/auth.js";
 import { registerPublicTools, registerAuthTools } from "./mcp/tools.js";
 import { browserClient } from "./fallback/browserClient.js";
@@ -14,7 +16,7 @@ async function main(): Promise<void> {
   const session = new SessionManager(config.sessionFile);
   session.load();
 
-  const server = new McpServer({ name: "wallapop-mcp", version: "0.1.0" });
+  const server = new McpServer({ name: "wallapop-mcp", version: "0.2.0" });
   registerPublicTools(server);
 
   const authenticated = session.isAuthenticated() || config.email !== undefined || config.password !== undefined;
@@ -39,7 +41,55 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((err) => {
+/**
+ * `wallapop-mcp import-cookies [file]`: saves cookies exported from a logged-in browser
+ * (JSON array, e.g. from the Cookie-Editor extension) to ~/.wallapop-mcp/cookies.json.
+ * Reads the file given, or stdin (`pbpaste | npx wallapop-mcp import-cookies`).
+ */
+async function importCookies(file?: string): Promise<void> {
+  const text = file
+    ? fs.readFileSync(file, "utf8")
+    : await new Promise<string>((resolve) => {
+        let buf = "";
+        process.stdin.setEncoding("utf8");
+        process.stdin.on("data", (c) => (buf += c));
+        process.stdin.on("end", () => resolve(buf));
+      });
+  let cookies: Array<{ name?: string; value?: string }>;
+  try {
+    cookies = JSON.parse(text);
+    if (!Array.isArray(cookies)) throw new Error("not an array");
+  } catch {
+    console.error("✗ That is not a JSON array of cookies. Export them as JSON from Cookie-Editor while logged in to es.wallapop.com.");
+    process.exit(1);
+  }
+  const hasSession = cookies.some((c) => c.name === "__Secure-next-auth.session-token" || c.name === "accessToken");
+  if (!hasSession) {
+    console.error("✗ No Wallapop session cookie found (__Secure-next-auth.session-token). Log in to es.wallapop.com first, then export again.");
+    process.exit(1);
+  }
+  fs.mkdirSync(configDir, { recursive: true, mode: 0o700 });
+  const target = path.join(configDir, "cookies.json");
+  fs.writeFileSync(target, JSON.stringify(cookies, null, 2), { mode: 0o600 });
+  fs.chmodSync(target, 0o600);
+  if (fs.existsSync(config.sessionFile)) fs.rmSync(config.sessionFile);
+  console.log(`✓ Saved ${cookies.length} cookies to ${target} (only readable by you).`);
+  console.log("  Restart your MCP client so the server picks them up.");
+}
+
+const command = process.argv[2];
+if (command === "import-cookies") {
+  importCookies(process.argv[3]).then(() => process.exit(0));
+} else if (command === "--help" || command === "-h" || command === "help") {
+  console.log(`wallapop-mcp — MCP server for Wallapop
+
+Usage:
+  wallapop-mcp                       start the MCP server (stdio)
+  wallapop-mcp import-cookies [file] save browser cookies (file or stdin) to ${path.join(configDir, "cookies.json")}
+
+Config folder: ${configDir}  (override with WALLAPOP_CONFIG_DIR)`);
+  process.exit(0);
+} else main().catch((err) => {
   process.stderr.write("[wallapop-mcp] fatal: " + (err instanceof Error ? err.stack : String(err)) + "\n");
   process.exit(1);
 });

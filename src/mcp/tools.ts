@@ -72,7 +72,7 @@ export function registerPublicTools(server: McpServer): void {
           rateLimitMs: config.rateDelayMs,
           maxResultsCap: config.maxResultsCap,
         };
-        return textResult({ status: "ok", server: { name: "wallapop-mcp", version: "0.1.0" }, session: sessionState });
+        return textResult({ status: "ok", server: { name: "wallapop-mcp", version: "0.2.0" }, session: sessionState });
       } catch (err) {
         return errorResult(err);
       }

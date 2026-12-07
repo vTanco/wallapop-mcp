@@ -77,7 +77,7 @@ function modelPattern(token: string): RegExp {
 }
 
 /** Tokens with digits (models) are required; if there are none, every word longer than 2 letters is required. */
-function buildTitleMatcher(query: string): (title: string) => boolean {
+export function buildTitleMatcher(query: string): (title: string) => boolean {
   const tokens = normalize(query).split(/\s+/).filter(Boolean);
   const modelTokens = tokens.filter((t) => /\d/.test(t));
   const required = (modelTokens.length ? modelTokens : tokens.filter((t) => t.length > 2)).map(modelPattern);
@@ -88,7 +88,7 @@ function buildTitleMatcher(query: string): (title: string) => boolean {
 }
 
 /** Spelling variants: "x100vi" <-> "x100 vi", without brand, etc. */
-function autoVariants(query: string): string[] {
+export function autoVariants(query: string): string[] {
   const q = normalize(query).trim();
   const out = new Set<string>([q]);
   const tokens = q.split(/\s+/);
@@ -126,7 +126,7 @@ function priceStats(prices: number[]): PriceStats | null {
   };
 }
 
-function conditionGroup(condition: string): ConditionGroup {
+export function conditionGroup(condition: string): ConditionGroup {
   const c = normalize(condition);
   if (!c) return "unknown";
   if (/sin abrir|nuevo$|^nuevo|new|unopened/.test(c) && !/como nuevo/.test(c)) return "new";
@@ -143,7 +143,7 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   return Math.round(2 * R * Math.asin(Math.sqrt(a)));
 }
 
-function parseShots(text: string): number | undefined {
+export function parseShots(text: string): number | undefined {
   const m = normalize(text).match(/(\d{1,3}(?:[.,]\d{3})+|\d{2,6})\s*(disparos|disparo|shots|clicks|obturaciones|fotos hechas)/);
   if (!m) return undefined;
   const n = Number(m[1].replace(/[.,]/g, ""));

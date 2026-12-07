@@ -1,20 +1,53 @@
 {
-  "name": "wallapop-mcp",
-  "version": "0.1.0",
-  "description": "Hybrid MCP server for the Wallapop marketplace (unofficial, reverse-engineered API with Playwright fallback)",
+  "name": "@vtanco/wallapop-mcp",
+  "version": "0.2.0",
+  "description": "MCP server for Wallapop: search all of Spain, price studies, seller ratings, chat with sellers and make offers from Claude or any MCP client (unofficial).",
   "type": "module",
   "license": "MIT",
+  "author": "Vicente Tanco",
+  "contributors": [
+    "Adei Tamayo (original WallpopMCP)"
+  ],
+  "homepage": "https://github.com/vTanco/wallapop-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vTanco/wallapop-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/vTanco/wallapop-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "wallapop",
+    "claude",
+    "marketplace",
+    "second-hand",
+    "segunda-mano",
+    "price-tracking"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "bin": {
     "wallapop-mcp": "./dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/test",
+    ".env.example",
+    "README.md",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test dist/tools.test.js dist/hybrid.test.js dist/offer.test.js",
+    "test": "npm run build && node --test dist/test/",
+    "prepublishOnly": "npm test",
     "smoke": "tsx scripts/smoke.ts",
     "health": "tsx scripts/health.ts",
     "inspector": "npx @modelcontextprotocol/inspector node dist/index.js"
