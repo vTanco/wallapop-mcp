@@ -7,6 +7,15 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, "..");
 
+/** Version from package.json, so the server never reports a stale number. */
+export const serverVersion: string = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(packageRoot, "package.json"), "utf8")).version ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+})();
+
 /** Per-user folder for .env, cookies.json and the session: works the same with npx, a global install or a clone. */
 export const configDir = process.env.WALLAPOP_CONFIG_DIR
   ? path.resolve(process.env.WALLAPOP_CONFIG_DIR.replace(/^~(?=$|\/)/, os.homedir()))

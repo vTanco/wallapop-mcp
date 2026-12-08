@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { config, configDir } from "./config.js";
+import { config, configDir, serverVersion } from "./config.js";
 import { SessionManager } from "./client/auth.js";
 import { registerPublicTools, registerAuthTools } from "./mcp/tools.js";
 import { registerPrompts } from "./mcp/prompts.js";
@@ -17,7 +17,7 @@ async function main(): Promise<void> {
   const session = new SessionManager(config.sessionFile);
   session.load();
 
-  const server = new McpServer({ name: "wallapop-mcp", version: "0.2.0" });
+  const server = new McpServer({ name: "wallapop-mcp", version: serverVersion });
   registerPublicTools(server);
   registerPrompts(server);
 

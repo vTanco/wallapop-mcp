@@ -3,7 +3,7 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { hybrid, memoize } from "../hybrid.js";
 import { SessionManager } from "../client/auth.js";
-import { config, hasSessionFile } from "../config.js";
+import { config, hasSessionFile, serverVersion } from "../config.js";
 import { getSavedSearches, createSavedSearch, deleteSavedSearch } from "../client/savedSearches.js";
 import { favoriteListing, unfavoriteListing, resolveApiId } from "../client/favorites.js";
 import { getConversations, getConversationMessages, getPendingConversations, sendMessage, startConversation, makeOffer, evaluateOfferTarget } from "../client/chat.js";
@@ -73,7 +73,7 @@ export function registerPublicTools(server: McpServer): void {
           rateLimitMs: config.rateDelayMs,
           maxResultsCap: config.maxResultsCap,
         };
-        return textResult({ status: "ok", server: { name: "wallapop-mcp", version: "0.2.0" }, session: sessionState });
+        return textResult({ status: "ok", server: { name: "wallapop-mcp", version: serverVersion }, session: sessionState });
       } catch (err) {
         return errorResult(err);
       }
