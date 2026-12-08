@@ -60,6 +60,7 @@ export interface MyListing {
   shipping: { allowed: boolean; shippable: boolean; maxWeightKg?: number };
   location?: { city?: string; postalCode?: string };
   pictures: number;
+  pictureIds: string[];
   counters?: { views?: number; favorites?: number; conversations?: number };
   url?: string;
 }
@@ -95,6 +96,7 @@ export function normalizeEditData(d: EditData): MyListing {
     },
     location: d.location ? { city: d.location.city, postalCode: d.location.postal_code } : undefined,
     pictures: Array.isArray(d.images) ? d.images.length : 0,
+    pictureIds: Array.isArray(d.images) ? (d.images as Array<{ id?: string }>).map((i) => i?.id).filter((x): x is string => Boolean(x)) : [],
     counters: d.counters,
     url: d.share_url,
   };
@@ -107,11 +109,15 @@ export async function getMyListing(session: SessionManager, itemId: string): Pro
 export interface MyListingSummary {
   id: string;
   title: string;
+  description?: string;
   price?: number;
   views?: number;
   favorites?: number;
   conversations?: number;
   reserved?: boolean;
+  publishedAt?: string;
+  daysListed?: number;
+  categoryId?: number;
   url?: string;
 }
 
@@ -133,6 +139,10 @@ export async function listMyListings(session: SessionManager, status: "published
         favorites: typeof c.favorites === "number" ? c.favorites : undefined,
         conversations: typeof c.conversations === "number" ? c.conversations : undefined,
         reserved: typeof flags.reserved === "boolean" ? flags.reserved : undefined,
+        description: typeof c.description === "string" ? c.description : undefined,
+        publishedAt: typeof c.publish_date === "number" ? new Date(c.publish_date).toISOString() : undefined,
+        daysListed: typeof c.publish_date === "number" ? Math.max(0, Math.floor((Date.now() - c.publish_date) / 86_400_000)) : undefined,
+        categoryId: typeof c.category_id === "number" ? c.category_id : undefined,
         url: typeof c.web_slug === "string" ? `https://es.wallapop.com/item/${c.web_slug}` : undefined,
       });
     }
@@ -368,4 +378,112 @@ export async function createListing(
     url = undefined;
   }
   return { dryRun: false, id, url, payload, pictures: { uploaded, failed } };
+}
+
+// ---------- status ----------
+
+export type ListingAction = "reserve" | "unreserve" | "mark_sold" | "deactivate" | "activate" | "reactivate" | "delete";
+
+export const LISTING_ACTIONS: Record<ListingAction, { method: string; path: (id: string) => string; body?: unknown; label: string }> = {
+  reserve: { method: "PUT", path: (id) => `/api/v3/items/${id}/reserve`, body: { reserved: true }, label: "reservado" },
+  unreserve: { method: "PUT", path: (id) => `/api/v3/items/${id}/reserve`, body: { reserved: false }, label: "ya no está reservado" },
+  mark_sold: { method: "PUT", path: (id) => `/api/v3/items/${id}/sold`, label: "marcado como vendido" },
+  deactivate: { method: "PUT", path: (id) => `/api/v3/items/${id}/inactivate`, body: {}, label: "desactivado (oculto)" },
+  activate: { method: "PUT", path: (id) => `/api/v3/items/${id}/activate`, body: {}, label: "activado" },
+  reactivate: { method: "PUT", path: (id) => `/api/v3/items/${id}/reactivate`, body: {}, label: "reactivado tras caducar" },
+  delete: { method: "DELETE", path: (id) => `/api/v3/items/${id}`, label: "borrado" },
+};
+
+export async function setListingStatus(
+  session: SessionManager,
+  itemId: string,
+  action: ListingAction,
+  opts: { dryRun?: boolean } = {}
+): Promise<{ dryRun: boolean; itemId: string; action: ListingAction; title: string; result: string }> {
+  const a = LISTING_ACTIONS[action];
+  if (!a) throw new WallapopError(`Unknown action '${action}'`, "INVALID_ACTION");
+  const current = await getMyListing(session, itemId); // confirms the listing is yours before touching it
+  if (opts.dryRun) return { dryRun: true, itemId, action, title: current.title, result: `se quedaría ${a.label}` };
+  await apiRequest({
+    method: a.method,
+    path: a.path(encodeURIComponent(itemId)),
+    ...(a.body !== undefined ? { body: a.body } : {}),
+    noRetry: true,
+    ...session.authHeaders(),
+  });
+  return { dryRun: false, itemId, action, title: current.title, result: a.label };
+}
+
+// ---------- pictures ----------
+
+export async function addPictures(
+  session: SessionManager,
+  itemId: string,
+  files: string[],
+  opts: { dryRun?: boolean } = {}
+): Promise<{ dryRun: boolean; before: number; uploaded: number; failed: string[] }> {
+  const current = await getMyListing(session, itemId);
+  if (current.pictures + files.length > 10) {
+    throw new WallapopError(`A listing can have up to 10 pictures; it has ${current.pictures}.`, "TOO_MANY_IMAGES");
+  }
+  const images = files.map(readImage);
+  if (opts.dryRun) return { dryRun: true, before: current.pictures, uploaded: 0, failed: [] };
+  const failed: string[] = [];
+  let uploaded = 0;
+  for (let i = 0; i < images.length; i++) {
+    const form = new FormData();
+    form.append("image", images[i].blob, images[i].name);
+    form.append("order", String(current.pictures + i));
+    try {
+      await apiRequest({ method: "POST", path: `/api/v3/items/${encodeURIComponent(itemId)}/picture2`, body: form, noRetry: true, ...session.authHeaders() });
+      uploaded++;
+    } catch (err) {
+      failed.push(`${files[i]}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return { dryRun: false, before: current.pictures, uploaded, failed };
+}
+
+export async function deletePicture(
+  session: SessionManager,
+  itemId: string,
+  pictureId: string,
+  opts: { dryRun?: boolean } = {}
+): Promise<{ dryRun: boolean; before: number; pictureId: string }> {
+  const current = await getMyListing(session, itemId);
+  if (!current.pictureIds.includes(pictureId)) {
+    throw new WallapopError(`Picture ${pictureId} is not in this listing. Its pictures: ${current.pictureIds.join(", ")}`, "PICTURE_NOT_FOUND");
+  }
+  if (current.pictures <= 1) throw new WallapopError("A listing needs at least one picture.", "LAST_PICTURE");
+  if (opts.dryRun) return { dryRun: true, before: current.pictures, pictureId };
+  await apiRequest({ method: "DELETE", path: `/api/v3/items/${encodeURIComponent(itemId)}/picture/${encodeURIComponent(pictureId)}`, noRetry: true, ...session.authHeaders() });
+  return { dryRun: false, before: current.pictures, pictureId };
+}
+
+/** Checks a new order: same ids as the listing, each once. */
+export function checkPictureOrder(current: string[], order: string[]): void {
+  const a = [...current].sort().join(",");
+  const b = [...order].sort().join(",");
+  if (a !== b || new Set(order).size !== order.length) {
+    throw new WallapopError(`The new order must contain each current picture once: ${current.join(", ")}`, "INVALID_ORDER");
+  }
+}
+
+export async function reorderPictures(
+  session: SessionManager,
+  itemId: string,
+  order: string[],
+  opts: { dryRun?: boolean } = {}
+): Promise<{ dryRun: boolean; before: string[]; after: string[] }> {
+  const data = await getEditData(session, itemId);
+  const before = normalizeEditData(data).pictureIds;
+  checkPictureOrder(before, order);
+  if (opts.dryRun) return { dryRun: true, before, after: order };
+  const payload = { ...buildUpdatePayload(data, {}), pictures: order };
+  await apiRequest({ method: "PUT", path: `/api/v3/items/${encodeURIComponent(itemId)}`, body: payload, headers: UPLOAD_HEADERS, noRetry: true, ...session.authHeaders() });
+  const after = (await getMyListing(session, itemId)).pictureIds;
+  if (after.join(",") !== order.join(",")) {
+    throw new WallapopError(`Wallapop kept the old order (${after.join(", ")}). Reordering may not be supported this way; change it in the app.`, "ORDER_NOT_APPLIED");
+  }
+  return { dryRun: false, before, after };
 }

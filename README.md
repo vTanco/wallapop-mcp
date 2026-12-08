@@ -76,7 +76,32 @@
 <sub>Publica un anuncio con tus fotos o mejora el título, la descripción y el precio de los que ya tienes. Siempre con vista previa.</sub><br>
 <sub><code>create_listing</code> <code>update_listing</code></sub>
 </td>
-<td width="33%" valign="top"></td>
+<td width="33%" valign="top">
+<img src="assets/icons/chart.svg" width="44" alt=""><br>
+<b>Revisar todos tus anuncios</b><br>
+<sub>Precio frente a anuncios parecidos, visitas, fotos y descripción, con consejos concretos para cada uno.</sub><br>
+<sub><code>audit_listings</code></sub>
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+<img src="assets/icons/tag.svg" width="44" alt=""><br>
+<b>Gestionar tus ventas</b><br>
+<sub>Reservar, marcar como vendido, ocultar o reactivar; añadir, quitar y ordenar fotos; aceptar o rechazar ofertas recibidas.</sub><br>
+<sub><code>set_listing_status</code> <code>accept_offer</code></sub>
+</td>
+<td width="33%" valign="top">
+<img src="assets/icons/bell.svg" width="44" alt=""><br>
+<b>Alertas de precio</b><br>
+<sub>Te avisa de anuncios nuevos por debajo de tu precio y de los que bajan, con filtros contra accesorios y vendedores sin reseñas.</sub><br>
+<sub><code>create_price_alert</code> <code>check_price_alerts</code></sub>
+</td>
+<td width="33%" valign="top">
+<img src="assets/icons/chat.svg" width="44" alt=""><br>
+<b>Negociar con orden</b><br>
+<sub>Seguimiento de cada negociación con tu precio objetivo y máximo, y aviso de a quién responder o recordar. Mensajes en tiempo real.</sub><br>
+<sub><code>list_negotiations</code> <code>wait_for_messages</code></sub>
+</td>
 </tr>
 </table>
 
@@ -91,6 +116,9 @@
 | *"Ofrécele 1.450 €"* | Calcula el total con envío y protección y, si confirmas, envía la oferta |
 | *"Mejora el anuncio de mi Insta360"* | Lee tu anuncio, propone título y descripción nuevos, te enseña el cambio y lo aplica cuando dices que sí |
 | *"Sube esta bici a 300 € con estas fotos"* | Busca la categoría, prepara el anuncio, te lo enseña y lo publica cuando lo apruebas |
+| *"Revisa mis anuncios"* | Compara cada precio con el mercado y te dice cuáles tienen pocas fotos, poca descripción o no los ve nadie |
+| *"Avísame si sale una X100VI por menos de 1.200 €"* | Guarda la alerta; cada vez que la compruebas te enseña solo lo nuevo o lo que ha bajado |
+| *"Ya lo he vendido"* | Marca el anuncio como vendido cuando confirmas |
 
 ### Así se ve un estudio de mercado
 
@@ -198,13 +226,25 @@ Las cookies se guardan en `~/.wallapop-mcp/cookies.json`, con permisos solo para
 | Herramienta | Para qué | Parámetros principales |
 |---|---|---|
 | `start_conversation` | Escribir a un vendedor por primera vez | `itemId`, `text` |
-| `get_unread` | Chats que esperan tu respuesta, con sus últimos mensajes | `sinceHours`, `recent` |
-| `list_conversations` · `get_messages` | Bandeja de entrada y conversación completa | `conversationId` |
+| `get_unread` | Chats que esperan tu respuesta, con sus últimos mensajes | `sinceHours`, `recent`, `pages` |
+| `list_conversations` · `get_messages` | Bandeja de entrada (30 chats por página, hasta 300) y conversación completa | `pages`, `conversationId` |
+| `wait_for_messages` | Espera a que te escriban y devuelve los mensajes en cuanto llegan, por el mismo canal en tiempo real que la app | `timeoutSeconds` |
 | `send_message` | Responder en un chat que ya existe | `conversationId`, `text` |
 | `make_offer` | Enviar una oferta de compra (si la aceptan, se paga) | `itemId`, `amount` |
 | `favorite_listing` · `unfavorite_listing` | Favoritos | `itemId` |
 | `get_saved_searches` · `create_saved_search` · `delete_saved_search` | Alertas de búsqueda | `keywords`, `searchId` |
 | `server_status` · `refresh_session` | Estado de la sesión | — |
+
+#### Negociaciones y alertas de precio
+
+| Herramienta | Para qué | Parámetros principales |
+|---|---|---|
+| `track_negotiation` | Apunta una negociación: precio anunciado, objetivo, máximo y cada oferta. Rechaza ofertas por encima del máximo | `itemId`, `target`, `maxPrice`, `event` |
+| `list_negotiations` · `delete_negotiation` | Tus negociaciones con el estado del chat y el siguiente paso: responder, recordar o esperar | `status`, `group`, `remindAfterHours` |
+| `create_price_alert` · `list_price_alerts` · `delete_price_alert` | Alertas de precio guardadas en tu ordenador | `query`, `maxPrice`, `minPrice`, `exclude`, `minSellerReviews` |
+| `check_price_alerts` | Busca y devuelve solo anuncios nuevos bajo tu precio o que han bajado. Ideal para una tarea programada | `alertId`, `dryRun` |
+
+Negociaciones y alertas se guardan solo en `~/.wallapop-mcp/`; no envían nada a Wallapop.
 
 #### Tus anuncios · con login
 
@@ -215,8 +255,11 @@ Las cookies se guardan en `~/.wallapop-mcp/cookies.json`, con permisos solo para
 | `update_listing` | Cambiar título, descripción, precio, estado, marca, categoría o envío. Las fotos se mantienen | `itemId`, campos a cambiar, `confirm` |
 | `suggest_category` | La categoría que Wallapop propone para un título | `title` |
 | `create_listing` | Publicar un anuncio nuevo con fotos de tu ordenador | `title`, `description`, `price`, `condition`, `categoryLeafId`, `images[]`, `confirm` |
+| `set_listing_status` | Reservar o quitar la reserva, marcar como vendido, desactivar, activar, reactivar o borrar | `itemId`, `action`, `confirm` |
+| `add_listing_pictures` · `delete_listing_picture` · `reorder_listing_pictures` | Añadir fotos (hasta 10), quitar una o cambiar el orden y la portada | `itemId`, `images[]` / `pictureId` / `order[]`, `confirm` |
+| `audit_listings` | Revisión de todos tus anuncios: precio frente al mercado, visitas por día, fotos, descripción y consejos | `itemIds`, `queries` |
 
-`update_listing` y `create_listing` no cambian nada hasta que se llaman con `confirm: true`: antes devuelven una vista previa para que la apruebes.
+Las herramientas que cambian un anuncio no hacen nada hasta que se llaman con `confirm: true`: antes devuelven una vista previa para que la apruebes.
 
 #### Asistente de ventas · con login
 
@@ -227,6 +270,8 @@ Las cookies se guardan en `~/.wallapop-mcp/cookies.json`, con permisos solo para
 | `save_reply_draft` | Guarda una respuesta sin enviarla y avisa de problemas | `conversationId`, `text`, `note` |
 | `list_reply_drafts` · `discard_reply_draft` | Borradores pendientes, enviados o descartados | `status`, `draftId` |
 | `send_reply_draft` | Envía un borrador aprobado | `draftId`, `text` (editado), `allowBelowFloor` |
+| `list_received_offers` · `get_offer` | Ofertas de compra con envío que te han hecho en tus anuncios | `itemId`, `pendingOnly` |
+| `accept_offer` · `reject_offer` | Aceptar (vende el artículo; eliges cómo entregas el paquete) o rechazar una oferta | `requestId`, `dropOffMode`, `confirm` |
 
 > [!TIP]
 > Las herramientas que escriben o envían algo están marcadas para que tu cliente MCP te pida confirmación. Aun así, pide a tu asistente que **te enseñe cada mensaje y oferta antes de enviarlos**.
@@ -288,9 +333,13 @@ Está pensado para es.wallapop.com. <code>market_study</code> se queda por defec
 - [x] `market_study` y `get_unread`
 - [x] Asistente de ventas con borradores que apruebas tú
 - [x] Crear y editar anuncios
-- [ ] Aceptar o rechazar ofertas recibidas desde el asistente
-- [ ] Reservar, marcar como vendido y cambiar fotos de un anuncio
-- [ ] Seguimiento de precios de un producto a lo largo del tiempo
+- [x] Aceptar o rechazar ofertas recibidas
+- [x] Reservar, marcar como vendido, desactivar y gestionar fotos
+- [x] Revisión de todos tus anuncios frente al mercado
+- [x] Alertas de precio y seguimiento de negociaciones
+- [x] Mensajes en tiempo real y bandeja de más de 30 chats
+- [x] Comprobación diaria de que la API de Wallapop sigue funcionando
+- [ ] Historial de precios de un producto a lo largo del tiempo
 
 ¿Echas algo en falta? [Abre una issue](https://github.com/vTanco/wallapop-mcp/issues).
 
@@ -321,11 +370,13 @@ npm run inspector   # prueba las herramientas en el MCP Inspector
 
 **Publicar una versión:** `npm version patch` (o `minor`) y `git push --follow-tags`. GitHub Actions pasa los tests y publica en npm con firma de procedencia, sin tokens.
 
+**Comprobación diaria:** cada mañana GitHub Actions ejecuta `npm run health` contra la API pública de Wallapop. Si algo deja de responder como se espera, abre una issue con la etiqueta `health-check`, y la cierra sola cuando vuelve a funcionar.
+
 Se agradecen las issues y los PR. Si Wallapop cambia algo y una herramienta deja de funcionar, abre una issue con el error que devuelve; nunca incluyas tus cookies.
 
 ## Créditos
 
-Basado en [WallpopMCP](https://github.com/AdeiTamayo/WallpopMCP) de **Adei Tamayo**, que hizo el trabajo de ingeniería inversa inicial. Este fork añade el inicio de sesión con cookies, el primer mensaje a vendedores, la valoración de vendedores, `market_study`, `get_unread`, el asistente de ventas, crear y editar anuncios y la instalación con `npx`.
+Basado en [WallpopMCP](https://github.com/AdeiTamayo/WallpopMCP) de **Adei Tamayo**, que hizo el trabajo de ingeniería inversa inicial. Este fork añade el inicio de sesión con cookies, el primer mensaje a vendedores, la valoración de vendedores, `market_study`, `get_unread`, el asistente de ventas, crear, editar y gestionar anuncios, ofertas recibidas, alertas de precio, negociaciones, mensajes en tiempo real y la instalación con `npx`.
 
 Licencia [MIT](LICENSE).
 
@@ -339,7 +390,9 @@ Licencia [MIT](LICENSE).
 - run a **one-call price study** (`market_study`): median and quartiles by condition, an offer guide, negotiation candidates and scam flags;
 - **check sellers**: average rating, review count, sales and reports received;
 - **message sellers** for the first time, track **unread chats** and send **offers**;
-- **create and edit your listings** (with a preview before anything changes);
+- **create, edit and manage your listings**: reserve, mark sold, hide, photos, and an audit of every listing against the market (with a preview before anything changes);
+- **accept or reject offers** buyers make on your listings;
+- keep **price alerts** and a **negotiation tracker** that tells you whom to answer or remind, and **wait for new messages** in real time;
 - act as a **sales assistant**: draft replies to buyers following your rules (minimum price, shipping, facts, tone) and send only the ones you approve.
 
 ```bash

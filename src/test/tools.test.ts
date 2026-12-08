@@ -39,6 +39,23 @@ const EXPECTED_TOOLS = [
   "update_listing",
   "suggest_category",
   "create_listing",
+  "set_listing_status",
+  "add_listing_pictures",
+  "delete_listing_picture",
+  "reorder_listing_pictures",
+  "audit_listings",
+  "list_received_offers",
+  "get_offer",
+  "reject_offer",
+  "accept_offer",
+  "track_negotiation",
+  "list_negotiations",
+  "delete_negotiation",
+  "create_price_alert",
+  "list_price_alerts",
+  "delete_price_alert",
+  "check_price_alerts",
+  "wait_for_messages",
 ];
 
 interface ToolInfo {
