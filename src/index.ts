@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { config, configDir } from "./config.js";
 import { SessionManager } from "./client/auth.js";
 import { registerPublicTools, registerAuthTools } from "./mcp/tools.js";
+import { registerPrompts } from "./mcp/prompts.js";
 import { browserClient } from "./fallback/browserClient.js";
 
 function log(...args: unknown[]): void {
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
 
   const server = new McpServer({ name: "wallapop-mcp", version: "0.2.0" });
   registerPublicTools(server);
+  registerPrompts(server);
 
   const authenticated = session.isAuthenticated() || config.email !== undefined || config.password !== undefined;
   if (authenticated) {

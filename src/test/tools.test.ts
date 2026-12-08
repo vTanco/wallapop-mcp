@@ -27,6 +27,13 @@ const EXPECTED_TOOLS = [
   "start_conversation",
   "send_message",
   "make_offer",
+  "get_sales_inbox",
+  "get_sales_rules",
+  "set_sales_rules",
+  "save_reply_draft",
+  "list_reply_drafts",
+  "send_reply_draft",
+  "discard_reply_draft",
 ];
 
 interface ToolInfo {

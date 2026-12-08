@@ -8,6 +8,7 @@ import { getSavedSearches, createSavedSearch, deleteSavedSearch } from "../clien
 import { favoriteListing, unfavoriteListing, resolveApiId } from "../client/favorites.js";
 import { getConversations, getConversationMessages, getPendingConversations, sendMessage, startConversation, makeOffer, evaluateOfferTarget } from "../client/chat.js";
 import { marketStudy } from "../client/market.js";
+import { getSalesInbox, loadRules, setRules, effectiveRules, saveDraft, listDrafts, sendDraft, discardDraft } from "../client/sales.js";
 import { getListingById } from "../client/items.js";
 import { browserClient } from "../fallback/browserClient.js";
 import { WallapopError } from "../types.js";
@@ -650,6 +651,170 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
           estimatedTotal: evaluation.estimatedTotal,
           breakdown: evaluation.breakdown,
         });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  // ---------- sales assistant ----------
+
+  const RULE_FIELDS = {
+    minPrice: z.number().positive().nullable().optional().describe("Lowest price you accept in EUR (null removes it)"),
+    minPricePct: z.number().min(1).max(100).nullable().optional().describe("Lowest price as % of the listed price, used when minPrice is not set"),
+    negotiable: z.boolean().nullable().optional().describe("Whether the price is negotiable"),
+    shipping: z.boolean().nullable().optional().describe("Wallapop shipping allowed"),
+    pickup: z.string().nullable().optional().describe("Where you hand it over in person, e.g. 'Pamplona, Iturrama'"),
+    availability: z.string().nullable().optional().describe("When you can meet or ship"),
+    facts: z.array(z.string()).nullable().optional().describe("Facts the assistant may use: condition, invoice, what is included, why you sell..."),
+    tone: z.string().nullable().optional().describe("How replies should sound, e.g. 'cercano y breve, tuteando'"),
+    notes: z.string().nullable().optional().describe("Any other instruction for the assistant"),
+    title: z.string().nullable().optional().describe("Listing title, stored for readability"),
+  };
+
+  server.registerTool(
+    "get_sales_inbox",
+    {
+      title: "Sales inbox: buyers writing about your listings",
+      annotations: A_READ_REMOTE,
+      description:
+        "Chats where you are the seller, with what the buyer said, your sales rules for that listing (minimum price, shipping, pickup, facts, tone), warning signs (asks for WhatsApp, payment outside Wallapop, links, price below your minimum) and any pending draft. Use it to prepare replies with save_reply_draft. itemsWithoutRules lists listings with no minimum price: ask the owner before negotiating on them. Does not mark anything as read. Auth required.",
+      inputSchema: {
+        onlyPending: z.boolean().optional().describe("Only chats where the buyer wrote last or there are unread messages (default true)"),
+        itemId: z.string().optional().describe("Only chats about this listing (API id)"),
+        recent: z.number().int().min(1).max(15).optional().describe("Messages per chat (default 6)"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await getSalesInbox(session, args));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_sales_rules",
+    {
+      title: "Read your sales rules",
+      annotations: A_READ_LOCAL,
+      description:
+        "Read the rules the sales assistant follows, stored on this computer in ~/.wallapop-mcp/sales-rules.json: defaults for every listing plus per-listing overrides. With itemId, returns the rules that apply to that listing, including the computed minimum price (floor).",
+      inputSchema: {
+        itemId: z.string().optional().describe("Listing API id"),
+        listedPrice: z.number().optional().describe("Listed price, to compute the floor from minPricePct"),
+      },
+    },
+    async (args) => {
+      try {
+        const all = loadRules();
+        if (args.itemId) return textResult(effectiveRules(all, args.itemId, args.listedPrice));
+        return textResult(all);
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "set_sales_rules",
+    {
+      title: "Set your sales rules",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      description:
+        "Save rules for the sales assistant, as the owner states them: never invent a minimum price. scope 'defaults' applies to every listing; an item API id (from get_sales_inbox) applies to that listing and overrides the defaults. Only the fields you pass change; null removes a field. Stored locally, nothing is sent to Wallapop.",
+      inputSchema: {
+        scope: z.string().describe("'defaults' or a listing API id"),
+        ...RULE_FIELDS,
+      },
+    },
+    async (args) => {
+      try {
+        const { scope, ...patch } = args;
+        const all = setRules(scope, patch);
+        return textResult(scope === "defaults" ? { defaults: all.defaults } : { item: scope, rules: all.items[scope] ?? null });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "save_reply_draft",
+    {
+      title: "Save a reply draft for a buyer",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      description:
+        "Queue a reply to a buyer without sending it. Replaces any pending draft for the same chat. Returns warnings if the text offers a price under your minimum, shares contact details, mentions paying outside Wallapop or contains links. Show the draft to the owner and send it with send_reply_draft only after they approve it.",
+      inputSchema: {
+        conversationId: z.string().describe("Conversation id from get_sales_inbox"),
+        text: z.string().min(1).describe("Reply text, in the buyer's language"),
+        note: z.string().optional().describe("Short note for the owner: why this reply, or what you need them to decide"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await saveDraft(session, args.conversationId, args.text, args.note));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "list_reply_drafts",
+    {
+      title: "List reply drafts",
+      annotations: A_READ_LOCAL,
+      description: "Reply drafts waiting for approval (default), or sent, discarded or all.",
+      inputSchema: {
+        status: z.enum(["pending", "sent", "discarded", "all"]).optional().describe("Default 'pending'"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(listDrafts(args.status ?? "pending"));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "send_reply_draft",
+    {
+      title: "Send an approved reply draft",
+      annotations: A_CREATE,
+      description:
+        "Send a draft the owner has approved. Refuses if the buyer wrote again after the draft was written (write a new one), or if the text offers a price under the minimum unless allowBelowFloor is true because the owner said so. Pass text to send an edited version. Auth required.",
+      inputSchema: {
+        draftId: z.string().describe("Draft id from save_reply_draft or list_reply_drafts"),
+        text: z.string().optional().describe("Edited text to send instead of the saved one"),
+        allowBelowFloor: z.boolean().optional().describe("Owner explicitly accepts a price under their minimum"),
+      },
+    },
+    async (args) => {
+      try {
+        const d = await sendDraft(session, args.draftId, { text: args.text, allowBelowFloor: args.allowBelowFloor });
+        return textResult({ sent: true, draft: d });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "discard_reply_draft",
+    {
+      title: "Discard a reply draft",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      description: "Drop a pending draft without sending it.",
+      inputSchema: { draftId: z.string().describe("Draft id") },
+    },
+    async (args) => {
+      try {
+        return textResult({ discarded: true, draft: discardDraft(args.draftId) });
       } catch (err) {
         return errorResult(err);
       }

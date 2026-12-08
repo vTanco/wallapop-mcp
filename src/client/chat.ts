@@ -46,6 +46,8 @@ export interface Conversation {
   channel: string;
   topicId?: string;
   sale?: { sellerHash?: string; buyerHash?: string };
+  /** True when the listing belongs to you, i.e. you are the seller in this chat. */
+  itemIsMine?: boolean;
 }
 
 interface InboxResponse {
@@ -113,6 +115,7 @@ function convFromRaw(raw: Record<string, unknown>): Conversation {
       sellerHash: sellerRaw ? String(sellerRaw.hash ?? "") : undefined,
       buyerHash: buyerRaw ? String(buyerRaw.hash ?? "") : undefined,
     },
+    itemIsMine: typeof itemRaw?.is_mine === "boolean" ? itemRaw.is_mine : undefined,
   };
 }
 
