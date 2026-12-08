@@ -56,6 +56,7 @@ const EXPECTED_TOOLS = [
   "delete_price_alert",
   "check_price_alerts",
   "wait_for_messages",
+  "repost_listing",
 ];
 
 interface ToolInfo {

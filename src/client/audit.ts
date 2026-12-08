@@ -9,7 +9,7 @@ import { buildTitleMatcher } from "./market.js";
 
 const STOP = new Set([
   "como", "nuevo", "nueva", "nuevos", "nuevas", "perfecto", "perfecta", "estado", "buen", "muy", "con", "sin", "para", "de", "del", "la", "el", "los", "las",
-  "y", "e", "en", "a", "factura", "garantia", "garantía", "caja", "precintado", "precintada", "oferta", "urge", "vendo", "se", "vende", "usado", "usada",
+  "y", "e", "en", "a", "factura", "garantia", "garantía", "caja", "precintado", "precintada", "oferta", "urge", "vendo", "se", "vende", "usado", "usada", "urbana", "urbano",
 ]);
 
 /** A search query from a listing title: the first words of its first segment, without filler words. */
@@ -22,6 +22,13 @@ export function queryFromTitle(title: string): { search: string; match: string }
     .replace(/[^a-z0-9ñ\s]/g, " ")
     .split(/\s+/)
     .filter((w) => w.length > 1 && !STOP.has(w));
+  // A model number ("nh100", "x5") identifies the product better than the words before it.
+  const model = words.findIndex((w) => /\d/.test(w) && /[a-z]/.test(w));
+  if (model > 0) {
+    const brandOrType = words[model - 1];
+    const key = [brandOrType, words[model]].join(" ");
+    return { search: key, match: key };
+  }
   const two = words.slice(0, 2);
   // Without a model number two words are too broad ("xiaomi mi" matches phones too).
   const match = two.some((w) => /\d/.test(w)) ? two : words.slice(0, 3);
@@ -48,7 +55,8 @@ export type AuditFlag =
   | "few_photos"
   | "short_title"
   | "stale"
-  | "reserved";
+  | "reserved"
+  | "expired";
 
 export interface ListingAudit {
   id: string;
@@ -61,6 +69,7 @@ export interface ListingAudit {
   conversations?: number;
   pictures?: number;
   descriptionLength?: number;
+  expired?: boolean;
   market?: MarketPosition;
   flags: AuditFlag[];
   tips: string[];
@@ -97,6 +106,10 @@ export function auditFlags(a: Omit<ListingAudit, "flags" | "tips"> & { reserved?
   const flags: AuditFlag[] = [];
   const tips: string[] = [];
   const m = a.market;
+  if (a.expired) {
+    flags.push("expired");
+    tips.push("Expired: nobody can see it. Reactivate it (set_listing_status, action reactivate) or repost it as new (repost_listing).");
+  }
   if (a.reserved) flags.push("reserved");
   if (m?.vsMedian !== undefined && m.p75 !== undefined && a.price !== undefined && a.price > m.p75) {
     flags.push("price_above_market");
@@ -139,10 +152,12 @@ export async function auditListings(
   for (const l of targets) {
     let pictures: number | undefined;
     let descriptionLength = l.description?.length;
+    let expired: boolean | undefined;
     try {
       const d = await getMyListing(session, l.id);
       pictures = d.pictures;
       descriptionLength = d.description.length;
+      expired = d.expired;
     } catch {
       /* cars, real estate... keep what the list gave */
     }
@@ -178,6 +193,7 @@ export async function auditListings(
       conversations: l.conversations,
       pictures,
       descriptionLength,
+      expired,
       market,
       url: l.url,
     };

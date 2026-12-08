@@ -25,6 +25,7 @@ import {
 } from "../client/listings.js";
 import { listReceivedOffers, getOfferRequest, rejectOffer, acceptOffer, DROP_OFF_MODES } from "../client/offers.js";
 import { auditListings } from "../client/audit.js";
+import { repostListing } from "../client/repost.js";
 import { trackNegotiation, listNegotiations, removeNegotiation } from "../client/negotiations.js";
 import { createAlert, loadAlerts, deleteAlert, checkAlerts } from "../client/alerts.js";
 import { getSalesInbox, loadRules, setRules, effectiveRules, saveDraft, listDrafts, sendDraft, discardDraft } from "../client/sales.js";
@@ -1352,6 +1353,28 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
     async (args) => {
       try {
         return textResult(await waitForMessages(session, args));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "repost_listing",
+    {
+      title: "Repost a listing as new",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+      description:
+        "Publish an identical copy of one of your listings (same photos, title, description, price, category, condition, shipping and location) and delete the old one, so it appears as new in searches. Good for old or expired listings. The new one starts with 0 views and favourites, and existing chats stay on the old one. If a photo fails to upload, the old listing is kept. Without confirm: true it only shows what would be copied. Auth required.",
+      inputSchema: {
+        itemId: z.string().describe("Listing id from list_my_listings"),
+        keepOld: z.boolean().optional().describe("true to keep the old listing (default: delete it after the copy is published)"),
+        confirm: z.boolean().optional().describe("true to publish the copy; otherwise only a preview"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await repostListing(session, args.itemId, { dryRun: args.confirm !== true, keepOld: args.keepOld }));
       } catch (err) {
         return errorResult(err);
       }
