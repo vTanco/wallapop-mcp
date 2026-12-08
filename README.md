@@ -257,7 +257,7 @@ Negociaciones y alertas se guardan solo en `~/.wallapop-mcp/`; no envían nada a
 | `create_listing` | Publicar un anuncio nuevo con fotos de tu ordenador | `title`, `description`, `price`, `condition`, `categoryLeafId`, `images[]`, `confirm` |
 | `set_listing_status` | Reservar o quitar la reserva, marcar como vendido, desactivar, activar, reactivar o borrar | `itemId`, `action`, `confirm` |
 | `add_listing_pictures` · `delete_listing_picture` · `reorder_listing_pictures` | Añadir fotos (hasta 10), quitar una o cambiar el orden y la portada | `itemId`, `images[]` / `pictureId` / `order[]`, `confirm` |
-| `audit_listings` | Revisión de todos tus anuncios: precio frente al mercado, visitas por día, fotos, descripción y consejos | `itemIds`, `queries` |
+| `audit_listings` | Revisión de todos tus anuncios: precio frente al mercado (sin piezas ni fundas), visitas por día, fotos, descripción y consejos | `itemIds`, `queries` |
 
 Las herramientas que cambian un anuncio no hacen nada hasta que se llaman con `confirm: true`: antes devuelven una vista previa para que la apruebes.
 

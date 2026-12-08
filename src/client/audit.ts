@@ -74,8 +74,12 @@ function quantile(sorted: number[], p: number): number {
   return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo));
 }
 
+/** Comparables far from your price are usually something else: parts and cases under it, bundles or other models over it. */
+export const COMPARABLE_RANGE = { min: 0.35, max: 3 };
+
 export function marketPosition(query: string, price: number | undefined, prices: number[]): MarketPosition {
-  const s = prices.filter((p) => p > 0).sort((a, b) => a - b);
+  const inRange = (p: number) => p > 0 && (price === undefined || price <= 0 || (p >= price * COMPARABLE_RANGE.min && p <= price * COMPARABLE_RANGE.max));
+  const s = prices.filter(inRange).sort((a, b) => a - b);
   if (s.length < 3) return { query, comparables: s.length };
   const median = quantile(s, 0.5);
   return {
@@ -147,7 +151,14 @@ export async function auditListings(
       const q = opts.queries?.[l.id] ? { search: opts.queries[l.id], match: opts.queries[l.id] } : queryFromTitle(l.title);
       if (q.search) {
         try {
-          const res = await searchProducts({ keywords: q.search, latitude: config.defaultLat, longitude: config.defaultLng, distanceKm: 1500, maxResults: 120 });
+          const res = await searchProducts({
+            keywords: q.search,
+            latitude: config.defaultLat,
+            longitude: config.defaultLng,
+            distanceKm: 1500,
+            maxResults: 120,
+            ...(l.price ? { minPrice: Math.floor(l.price * COMPARABLE_RANGE.min), maxPrice: Math.ceil(l.price * COMPARABLE_RANGE.max) } : {}),
+          });
           const matches = buildTitleMatcher(q.match);
           const prices = res.items.filter((it) => !ownIds.has(it.id) && !it.reserved && matches(it.title)).map((it) => it.price);
           market = marketPosition(q.search, l.price, prices);
