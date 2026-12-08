@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { configDir } from "../config.js";
 import { WallapopError } from "../types.js";
 import type { SessionManager } from "./auth.js";
-import { getConversations, sendMessage, type Conversation } from "./chat.js";
+import { getConversations, getConversationMessages, sendMessage, type Conversation } from "./chat.js";
 
 // ---------- rules ----------
 
@@ -248,13 +248,13 @@ export function toSalesConversation(
 
 export async function getSalesInbox(
   session: SessionManager,
-  opts: { onlyPending?: boolean; itemId?: string; recent?: number } = {}
+  opts: { onlyPending?: boolean; itemId?: string; recent?: number; pages?: number } = {}
 ): Promise<{
   pending: number;
   conversations: SalesConversation[];
   itemsWithoutRules: Array<{ id: string; title: string; listedPrice?: number }>;
 }> {
-  const inbox = await getConversations(session);
+  const inbox = await getConversations(session, { pages: opts.pages ?? 2 });
   const rules = loadRules();
   const drafts = loadDrafts();
   const out: SalesConversation[] = [];
@@ -309,9 +309,8 @@ function saveDrafts(drafts: Draft[], file = draftsPath()): void {
 }
 
 async function findConversation(session: SessionManager, conversationId: string): Promise<Conversation> {
-  const inbox = await getConversations(session);
-  const c = inbox.conversations.find((x) => x.hash === conversationId);
-  if (!c) throw new WallapopError(`Conversation not found in your 30 latest chats: ${conversationId}`, "CONV_NOT_FOUND");
+  const c = await getConversationMessages(session, conversationId);
+  if (!c) throw new WallapopError(`Conversation not found in your 150 latest chats: ${conversationId}`, "CONV_NOT_FOUND");
   return c;
 }
 

@@ -6,9 +6,27 @@ import { SessionManager } from "../client/auth.js";
 import { config, hasSessionFile, serverVersion } from "../config.js";
 import { getSavedSearches, createSavedSearch, deleteSavedSearch } from "../client/savedSearches.js";
 import { favoriteListing, unfavoriteListing, resolveApiId } from "../client/favorites.js";
-import { getConversations, getConversationMessages, getPendingConversations, sendMessage, startConversation, makeOffer, evaluateOfferTarget } from "../client/chat.js";
+import { getConversations, getConversationMessages, getPendingConversations, sendMessage, startConversation, makeOffer, evaluateOfferTarget, waitForMessages } from "../client/chat.js";
 import { marketStudy } from "../client/market.js";
-import { listMyListings, getMyListing, updateListing, createListing, suggestCategories, CONDITIONS, CONDITION_LABELS } from "../client/listings.js";
+import {
+  listMyListings,
+  getMyListing,
+  updateListing,
+  createListing,
+  suggestCategories,
+  setListingStatus,
+  addPictures,
+  deletePicture,
+  reorderPictures,
+  LISTING_ACTIONS,
+  CONDITIONS,
+  CONDITION_LABELS,
+  type ListingAction,
+} from "../client/listings.js";
+import { listReceivedOffers, getOfferRequest, rejectOffer, acceptOffer, DROP_OFF_MODES } from "../client/offers.js";
+import { auditListings } from "../client/audit.js";
+import { trackNegotiation, listNegotiations, removeNegotiation } from "../client/negotiations.js";
+import { createAlert, loadAlerts, deleteAlert, checkAlerts } from "../client/alerts.js";
 import { getSalesInbox, loadRules, setRules, effectiveRules, saveDraft, listDrafts, sendDraft, discardDraft } from "../client/sales.js";
 import { getListingById } from "../client/items.js";
 import { browserClient } from "../fallback/browserClient.js";
@@ -475,6 +493,7 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
         includeAwaitingReply: z.boolean().optional().describe("Also include read chats where the other person spoke last (default true)"),
         sinceHours: z.number().positive().optional().describe("Only chats with activity in the last N hours"),
         recent: z.number().int().min(1).max(10).optional().describe("How many recent messages to include per chat (default 3)"),
+        pages: z.number().int().min(1).max(10).optional().describe("Inbox pages of 30 chats to read (default 2; up to 10 = 300 chats)"),
       },
     },
     async (args) => {
@@ -483,6 +502,7 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
           includeAwaitingReply: args.includeAwaitingReply ?? true,
           sinceHours: args.sinceHours,
           recent: args.recent,
+          pages: args.pages,
         });
         return textResult(result);
       } catch (err) {
@@ -497,15 +517,18 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
       title: "List chat conversations",
       annotations: A_READ_REMOTE,
       description:
-        "List the chat conversations of the authenticated account: the other user, the item being discussed, unread count, and the last message of each conversation. Auth required.",
-      inputSchema: {},
+        "List the chat conversations of the authenticated account: the other user, the item being discussed, unread count, and the last message of each conversation. Reads 30 chats per page; more: true means there are older chats. Auth required.",
+      inputSchema: {
+        pages: z.number().int().min(1).max(10).optional().describe("Inbox pages of 30 chats to read (default 1; up to 10 = 300 chats)"),
+      },
     },
-    async () => {
+    async (args) => {
       try {
-        const result = await getConversations(session);
+        const result = await getConversations(session, { pages: args.pages ?? 1 });
         return textResult({
           userHash: result.userHash,
           unread: result.unread,
+          more: result.more,
           conversations: result.conversations.map((c) => ({
             hash: c.hash,
             withUser: c.withUser,
@@ -684,6 +707,7 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
         onlyPending: z.boolean().optional().describe("Only chats where the buyer wrote last or there are unread messages (default true)"),
         itemId: z.string().optional().describe("Only chats about this listing (API id)"),
         recent: z.number().int().min(1).max(15).optional().describe("Messages per chat (default 6)"),
+        pages: z.number().int().min(1).max(10).optional().describe("Inbox pages of 30 chats to read (default 2; up to 10 = 300 chats)"),
       },
     },
     async (args) => {
@@ -936,6 +960,398 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
       try {
         const { confirm, ...fields } = args;
         return textResult(await createListing(session, fields, { dryRun: confirm !== true }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  // ---------- listing status and pictures ----------
+
+  const actionNames = Object.keys(LISTING_ACTIONS) as [ListingAction, ...ListingAction[]];
+
+  server.registerTool(
+    "set_listing_status",
+    {
+      title: "Reserve, mark sold, hide or delete one of your listings",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+      description:
+        "Change the state of one of your listings: reserve / unreserve, mark_sold, deactivate (hide it), activate, reactivate (after it expired) or delete (permanent). Without confirm: true it only says what would happen: show that to the owner and call again with confirm: true once they approve. Auth required.",
+      inputSchema: {
+        itemId: z.string().describe("Listing id from list_my_listings"),
+        action: z.enum(actionNames).describe("reserve, unreserve, mark_sold, deactivate, activate, reactivate or delete"),
+        confirm: z.boolean().optional().describe("true to apply; otherwise only a preview"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await setListingStatus(session, args.itemId, args.action, { dryRun: args.confirm !== true }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "add_listing_pictures",
+    {
+      title: "Add photos to one of your listings",
+      annotations: A_CREATE,
+      description:
+        "Upload photos (local JPG/PNG/WebP files) to one of your listings, after the ones it already has. A listing can have up to 10. Without confirm: true it only checks the files. Auth required.",
+      inputSchema: {
+        itemId: z.string().describe("Listing id from list_my_listings"),
+        images: z.array(z.string()).min(1).max(10).describe("Absolute paths of the image files"),
+        confirm: z.boolean().optional().describe("true to upload; otherwise only a check"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await addPictures(session, args.itemId, args.images, { dryRun: args.confirm !== true }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "delete_listing_picture",
+    {
+      title: "Delete a photo from one of your listings",
+      annotations: A_DELETE,
+      description:
+        "Delete one photo from one of your listings. Picture ids come from get_my_listing (pictureIds). The last photo cannot be deleted. Without confirm: true it only checks. Auth required.",
+      inputSchema: {
+        itemId: z.string().describe("Listing id"),
+        pictureId: z.string().describe("Picture id from get_my_listing"),
+        confirm: z.boolean().optional().describe("true to delete; otherwise only a check"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await deletePicture(session, args.itemId, args.pictureId, { dryRun: args.confirm !== true }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "reorder_listing_pictures",
+    {
+      title: "Change the order of the photos of a listing",
+      annotations: A_TOGGLE,
+      description:
+        "Put the photos of one of your listings in a new order; the first one is the cover. Pass every current picture id (from get_my_listing) once, in the order you want. It checks afterwards that Wallapop applied it. Without confirm: true it only checks. Auth required.",
+      inputSchema: {
+        itemId: z.string().describe("Listing id"),
+        order: z.array(z.string()).min(1).max(10).describe("All picture ids in the new order"),
+        confirm: z.boolean().optional().describe("true to apply; otherwise only a check"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await reorderPictures(session, args.itemId, args.order, { dryRun: args.confirm !== true }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "audit_listings",
+    {
+      title: "Review all your listings",
+      annotations: A_READ_REMOTE,
+      description:
+        "Check every published listing of yours: price against similar listings on Wallapop (median and usual range), views per day, favourites, chats, number of photos, description length and days online. Returns flags (price_above_market, low_views, few_photos, short_description, stale...) and concrete tips, worst listings first. If a listing's comparison looks wrong, pass a better search in queries. Auth required.",
+      inputSchema: {
+        itemIds: z.array(z.string()).optional().describe("Only these listings (default all)"),
+        queries: z.record(z.string(), z.string()).optional().describe("Search to compare with, per listing id, e.g. {\"abc123\": \"insta360 x5\"}"),
+        compare: z.boolean().optional().describe("false to skip the market comparison (faster)"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await auditListings(session, args));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  // ---------- offers received ----------
+
+  server.registerTool(
+    "list_received_offers",
+    {
+      title: "Offers buyers made on your listings",
+      annotations: A_READ_REMOTE,
+      description:
+        "Purchase requests (with shipping) that buyers sent on your listings, found through your sales chats: amount, status, buyer, listing and chat. Use accept_offer or reject_offer with the id. Auth required.",
+      inputSchema: {
+        itemId: z.string().optional().describe("Only offers on this listing"),
+        pendingOnly: z.boolean().optional().describe("Only offers still waiting for an answer (default true)"),
+        pages: z.number().int().min(1).max(10).optional().describe("Inbox pages of 30 chats to look through (default 2)"),
+      },
+    },
+    async (args) => {
+      try {
+        const offers = await listReceivedOffers(session, { ...args, pendingOnly: args.pendingOnly ?? true });
+        return textResult({ count: offers.length, offers: offers.map(({ raw: _raw, ...o }) => o) });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_offer",
+    {
+      title: "Details of an offer you received",
+      annotations: A_READ_REMOTE,
+      description: "Full details of one purchase request on your listings, including the raw data Wallapop returns. Auth required.",
+      inputSchema: { requestId: z.string().describe("Offer id from list_received_offers") },
+    },
+    async (args) => {
+      try {
+        return textResult(await getOfferRequest(session, args.requestId));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "reject_offer",
+    {
+      title: "Reject an offer",
+      annotations: A_DELETE,
+      description:
+        "Reject a purchase request on one of your listings. Without confirm: true it only shows the offer: show it to the owner and call again with confirm: true once they approve. Auth required.",
+      inputSchema: {
+        requestId: z.string().describe("Offer id from list_received_offers"),
+        confirm: z.boolean().optional().describe("true to reject; otherwise only a preview"),
+      },
+    },
+    async (args) => {
+      try {
+        if (args.confirm !== true) {
+          const { raw: _raw, ...offer } = await getOfferRequest(session, args.requestId);
+          return textResult({ dryRun: true, wouldReject: offer });
+        }
+        return textResult(await rejectOffer(session, args.requestId));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "accept_offer",
+    {
+      title: "Accept an offer (sells the item)",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+      description:
+        "Accept a purchase request on one of your listings. This sells the item to that buyer with Wallapop shipping; you then have to send it. dropOffMode says how you hand the parcel over: CARRIER_OFFICE (take it to a post office or point), BUYER_ADDRESS (courier picks it up at your home and takes it to the buyer), FACE_TO_FACE or CLICK_AND_COLLECT. Without confirm: true it only shows the offer: confirm the amount and the drop-off with the owner first. Auth required.",
+      inputSchema: {
+        requestId: z.string().describe("Offer id from list_received_offers"),
+        dropOffMode: z.enum(DROP_OFF_MODES).optional().describe("How you hand over the parcel (default CARRIER_OFFICE)"),
+        carrier: z.string().optional().describe("Carrier code if Wallapop asks for one, e.g. CORREOS or SEUR"),
+        confirm: z.boolean().optional().describe("true to accept; otherwise only a preview"),
+      },
+    },
+    async (args) => {
+      try {
+        const mode = args.dropOffMode ?? "CARRIER_OFFICE";
+        if (args.confirm !== true) {
+          const { raw: _raw, ...offer } = await getOfferRequest(session, args.requestId);
+          return textResult({ dryRun: true, wouldAccept: offer, dropOffMode: mode, carrier: args.carrier ?? null });
+        }
+        return textResult(await acceptOffer(session, args.requestId, mode, args.carrier));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  // ---------- negotiations (buying) ----------
+
+  server.registerTool(
+    "track_negotiation",
+    {
+      title: "Track a negotiation for something you want to buy",
+      annotations: A_REFRESH,
+      description:
+        "Create or update the record of a negotiation with a seller: listed price, your target and your maximum, and what each side offered. Offers above the maximum are refused. Saved only on this computer (~/.wallapop-mcp/negotiations.json); nothing is sent to Wallapop. Auth not required.",
+      inputSchema: {
+        itemId: z.string().describe("Listing id"),
+        title: z.string().optional(),
+        city: z.string().optional(),
+        listedPrice: z.number().positive().optional(),
+        target: z.number().positive().optional().describe("Price you hope to pay"),
+        maxPrice: z.number().positive().optional().describe("Price you will not go above"),
+        conversationId: z.string().optional().describe("Chat id, if there is one"),
+        group: z.string().optional().describe("Label to group several negotiations, e.g. 'x100vi'"),
+        status: z.enum(["open", "agreed", "bought", "lost", "paused"]).optional(),
+        event: z
+          .object({
+            kind: z.enum(["offer", "counter", "seller_price", "note"]).describe("offer/counter = yours; seller_price = what the seller asks now"),
+            amount: z.number().positive().optional(),
+            text: z.string().optional(),
+          })
+          .optional()
+          .describe("Something that just happened in the negotiation"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(trackNegotiation(args));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "list_negotiations",
+    {
+      title: "Your negotiations and what to do next",
+      annotations: A_READ_REMOTE,
+      description:
+        "Your tracked negotiations joined with their chats: last offer, who wrote last and how long ago, and the next step (reply = the seller answered, remind = you wrote last a while ago, wait, closed). Sellers to answer come first. Auth required for the chat state.",
+      inputSchema: {
+        status: z.enum(["open", "agreed", "bought", "lost", "paused", "all"]).optional().describe("Default: all except lost"),
+        group: z.string().optional(),
+        remindAfterHours: z.number().positive().optional().describe("Hours of silence before suggesting a reminder (default 24)"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await listNegotiations(session, args));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "delete_negotiation",
+    {
+      title: "Stop tracking a negotiation",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      description: "Remove a negotiation from the local tracker (by its id or listing id). Nothing changes on Wallapop. To keep it but mark it finished, use track_negotiation with status lost or bought.",
+      inputSchema: { id: z.string().describe("Negotiation id or listing id") },
+    },
+    async (args) => {
+      try {
+        return textResult(removeNegotiation(args.id));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  // ---------- price alerts ----------
+
+  server.registerTool(
+    "create_price_alert",
+    {
+      title: "Create a price alert",
+      annotations: A_REFRESH,
+      description:
+        "Remember a product and a maximum price. check_price_alerts then reports listings that appear under that price, and listings that drop below what they cost the last time they were reported. Saved only on this computer. Auth not required.",
+      inputSchema: {
+        query: z.string().min(2).describe("What to look for, e.g. 'fujifilm x100vi'. Titles must contain its model words."),
+        maxPrice: z.number().positive(),
+        minPrice: z.number().min(0).optional().describe("Ignore listings under this price (useful against accessories and scams)"),
+        exclude: z.array(z.string()).optional().describe("Skip titles containing any of these words, e.g. ['funda', 'roto']"),
+        conditions: z.array(z.enum(["new", "like_new", "used"])).optional(),
+        minSellerReviews: z.number().int().min(0).optional().describe("Only sellers with at least this many reviews"),
+        shippingOnly: z.boolean().optional().describe("Only listings with Wallapop shipping"),
+        distanceKm: z.number().positive().optional().describe("Search radius from your default location (default all Spain)"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(createAlert(args));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "list_price_alerts",
+    {
+      title: "List your price alerts",
+      annotations: A_READ_LOCAL,
+      description: "Your saved price alerts, with when they were last checked and how many listings each has already reported. Auth not required.",
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        return textResult(loadAlerts().map(({ seen, ...a }) => ({ ...a, reported: Object.keys(seen).length })));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "delete_price_alert",
+    {
+      title: "Delete a price alert",
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      description: "Delete one of your price alerts. Auth not required.",
+      inputSchema: { id: z.string().describe("Alert id from list_price_alerts") },
+    },
+    async (args) => {
+      try {
+        return textResult(deleteAlert(args.id));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "check_price_alerts",
+    {
+      title: "Check your price alerts now",
+      annotations: A_READ_REMOTE,
+      description:
+        "Search Wallapop for each alert and return only what is new: listings under the price that were not reported before, and reported ones that got cheaper (previousPrice). Good to run from a scheduled task. Auth not required.",
+      inputSchema: {
+        alertId: z.string().optional().describe("Only this alert"),
+        dryRun: z.boolean().optional().describe("true to look without marking results as reported"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await checkAlerts(args));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  // ---------- real time ----------
+
+  server.registerTool(
+    "wait_for_messages",
+    {
+      title: "Wait for new messages",
+      annotations: A_READ_REMOTE,
+      description:
+        "Wait until someone writes to you on Wallapop, using the same live channel as the app, and return the new messages as soon as they arrive (or an empty list after the timeout). Survives short network cuts. Use it in a loop to watch chats without polling. Auth required.",
+      inputSchema: {
+        timeoutSeconds: z.number().int().min(5).max(280).optional().describe("How long to wait at most (default 120, max 280)"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await waitForMessages(session, args));
       } catch (err) {
         return errorResult(err);
       }

@@ -53,6 +53,7 @@ export interface Conversation {
 interface InboxResponse {
   user_hash: string;
   unread_messages: number;
+  next_from?: string | null;
   conversations: Array<Record<string, unknown>>;
 }
 
@@ -119,13 +120,33 @@ function convFromRaw(raw: Record<string, unknown>): Conversation {
   };
 }
 
-async function getInbox(session: SessionManager): Promise<InboxResponse> {
+async function getInbox(session: SessionManager, from?: string): Promise<InboxResponse> {
   const res = await apiRequest({
     path: "/bff/messaging/inbox",
-    query: { page_size: 30, max_messages: 30, t: Date.now() },
+    query: { page_size: 30, max_messages: 30, t: Date.now(), from },
     ...session.authHeaders(),
   });
   return res.json as InboxResponse;
+}
+
+/** Reads up to `pages` inbox pages of 30 chats each, newest first. */
+async function getInboxPages(session: SessionManager, pages: number, stopWhen?: (c: Record<string, unknown>) => boolean): Promise<InboxResponse> {
+  const first = await getInbox(session);
+  const all = [...(first.conversations ?? [])];
+  let next = first.next_from ?? undefined;
+  for (let p = 1; p < Math.max(1, Math.min(pages, 10)) && next; p++) {
+    if (stopWhen && all.some(stopWhen)) break;
+    const page = await getInbox(session, next);
+    all.push(...(page.conversations ?? []));
+    next = page.next_from ?? undefined;
+  }
+  return { ...first, conversations: all, next_from: next ?? null };
+}
+
+/** Finds a conversation by id, looking through up to 5 inbox pages (150 chats). */
+async function findRawConversation(session: SessionManager, hash: string): Promise<{ inbox: InboxResponse; conv?: Record<string, unknown> }> {
+  const inbox = await getInboxPages(session, 5, (c) => String(c.hash) === hash);
+  return { inbox, conv: inbox.conversations.find((c) => String(c.hash) === hash) };
 }
 
 async function getPnToken(session: SessionManager): Promise<PnTokenResponse> {
@@ -140,31 +161,34 @@ async function getPnToken(session: SessionManager): Promise<PnTokenResponse> {
   return body;
 }
 
-export async function getConversations(session: SessionManager): Promise<{
+export async function getConversations(
+  session: SessionManager,
+  opts: { pages?: number } = {}
+): Promise<{
   userHash: string;
   unread: number;
   conversations: Conversation[];
+  more: boolean;
 }> {
   await session.ensureFreshToken();
-  const inbox = await getInbox(session);
+  const inbox = await getInboxPages(session, opts.pages ?? 1);
   return {
     userHash: inbox.user_hash,
     unread: inbox.unread_messages,
     conversations: (inbox.conversations ?? []).map(convFromRaw),
+    more: Boolean(inbox.next_from),
   };
 }
 
 export async function getConversationMessages(session: SessionManager, conversationHash: string): Promise<Conversation | null> {
   await session.ensureFreshToken();
-  const inbox = await getInbox(session);
-  const raw = (inbox.conversations ?? []).find((c) => String(c.hash) === conversationHash);
-  return raw ? convFromRaw(raw) : null;
+  const { conv } = await findRawConversation(session, conversationHash);
+  return conv ? convFromRaw(conv) : null;
 }
 
 export async function sendMessage(session: SessionManager, conversationHash: string, text: string): Promise<boolean> {
   await session.ensureFreshToken();
-  const inbox = await getInbox(session);
-  const conv = (inbox.conversations ?? []).find((c) => String(c.hash) === conversationHash);
+  const { inbox, conv } = await findRawConversation(session, conversationHash);
   if (!conv) {
     throw new WallapopError(`Conversation not found: ${conversationHash}`, "CONV_NOT_FOUND");
   }
@@ -195,9 +219,9 @@ export interface PendingConversation {
  */
 export async function getPendingConversations(
   session: SessionManager,
-  opts: { includeAwaitingReply?: boolean; sinceHours?: number; recent?: number } = {}
+  opts: { includeAwaitingReply?: boolean; sinceHours?: number; recent?: number; pages?: number } = {}
 ): Promise<{ totalUnread: number; conversations: PendingConversation[] }> {
-  const { conversations } = await getConversations(session);
+  const { conversations } = await getConversations(session, { pages: opts.pages ?? 2 });
   const since = opts.sinceHours ? Date.now() - opts.sinceHours * 3600_000 : 0;
   const recent = Math.max(1, Math.min(opts.recent ?? 3, 10));
   const out: PendingConversation[] = [];
@@ -416,4 +440,78 @@ async function publishMessage(
   if (res.status !== 200 || !/^\[1,/.test(bodyText.trim())) {
     throw new WallapopError(`PubNub publish failed (${res.status}): ${bodyText.slice(0, 300)}`, "PN_PUBLISH");
   }
+}
+// ---------- real time ----------
+
+export interface IncomingEvent {
+  channel: string;
+  conversationId?: string;
+  fromUser?: string;
+  text?: string;
+  type?: string;
+  at?: string;
+}
+
+/** Pulls the useful fields out of a PubNub envelope; Wallapop's payloads vary by event type. */
+export function parsePubnubMessage(channel: string, payload: unknown, meta?: unknown): IncomingEvent {
+  const p = (payload ?? {}) as Record<string, unknown>;
+  const m = (meta ?? {}) as Record<string, unknown>;
+  const pick = (...vals: unknown[]) => vals.find((v) => typeof v === "string" && v.length > 0) as string | undefined;
+  return {
+    channel,
+    conversationId: pick(m.conversation_hash, p.conversation_hash, p.conversationHash, p.thread, p.conversation_id),
+    fromUser: pick(m.from_user_hash, m.sender, p.from, p.from_user_hash, p.sender),
+    text: pick(p.text, p.message, (p.payload as Record<string, unknown> | undefined)?.text, typeof payload === "string" ? payload : undefined),
+    type: pick(m.type, p.type),
+  };
+}
+
+/**
+ * Waits for new chat activity using Wallapop's real-time channel (PubNub long-poll).
+ * Returns as soon as something arrives, or when the timeout ends. Survives short network cuts.
+ */
+export async function waitForMessages(
+  session: SessionManager,
+  opts: { timeoutSeconds?: number } = {}
+): Promise<{ events: IncomingEvent[]; waitedSeconds: number; networkErrors: number }> {
+  const timeoutMs = Math.max(5, Math.min(opts.timeoutSeconds ?? 120, 280)) * 1000;
+  const started = Date.now();
+  await session.ensureFreshToken();
+  const pn = await getPnToken(session);
+  const inbox = await getInbox(session);
+  const me = inbox.user_hash;
+  const channels = pn.channels.length ? pn.channels : [`inbox.${me}`];
+  const base = `${PUBNUB_ORIGIN}/v2/subscribe/${PUBNUB_SUB_KEY}/${encodeURIComponent(channels.join(","))}/0`;
+  const auth = `uuid=${encodeURIComponent(me)}&auth=${encodeURIComponent(pn.token)}`;
+  let tt = "0";
+  let tr: string | number | undefined;
+  let networkErrors = 0;
+  const events: IncomingEvent[] = [];
+  while (Date.now() - started < timeoutMs) {
+    const left = timeoutMs - (Date.now() - started);
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), left);
+    try {
+      const url = `${base}?tt=${tt}${tr !== undefined ? `&tr=${tr}` : ""}&${auth}`;
+      const res = await fetch(url, { signal: ac.signal });
+      const body = (await res.json()) as { t?: { t: string; r: number }; m?: Array<{ c: string; d: unknown; u?: unknown; p?: { t: string } }> };
+      if (body.t) {
+        tt = body.t.t;
+        tr = body.t.r;
+      }
+      for (const msg of body.m ?? []) {
+        const ev = parsePubnubMessage(msg.c, msg.d, msg.u);
+        if (msg.p?.t) ev.at = new Date(Number(BigInt(msg.p.t) / 10000n)).toISOString();
+        if (ev.fromUser !== me) events.push(ev);
+      }
+      if (events.length) break;
+    } catch (err) {
+      if ((err as Error).name === "AbortError") break;
+      networkErrors++;
+      await new Promise((r) => setTimeout(r, Math.min(2000 * networkErrors, 15000)));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { events, waitedSeconds: Math.round((Date.now() - started) / 1000), networkErrors };
 }
