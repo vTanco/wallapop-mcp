@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-labelledby="t d">
   <title id="t">wallapop-mcp</title>
-  <desc id="d">Wallapop dentro de Claude: busca en toda España, estudia precios, comprueba vendedores y negocia por chat.</desc>
+  <desc id="d">Wallapop dentro de Claude: compra y vende: busca en toda España, estudia precios, negocia por chat, publica anuncios y responde a tus compradores.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0B8F80"/>
@@ -35,20 +35,20 @@
 
       <g font-size="19" font-weight="600" fill="#FFFFFF">
         <g transform="translate(0 302)">
-          <rect width="146" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
-          <text x="73" y="25" text-anchor="middle">Toda España</text>
+          <rect width="112" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
+          <text x="56" y="25" text-anchor="middle">Comprar</text>
         </g>
-        <g transform="translate(158 302)">
-          <rect width="178" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
-          <text x="89" y="25" text-anchor="middle">Estudio de precios</text>
+        <g transform="translate(124 302)">
+          <rect width="192" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
+          <text x="96" y="25" text-anchor="middle">Estudio de precios</text>
         </g>
-        <g transform="translate(348 302)">
-          <rect width="136" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
-          <text x="68" y="25" text-anchor="middle">Vendedores</text>
+        <g transform="translate(328 302)">
+          <rect width="104" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
+          <text x="52" y="25" text-anchor="middle">Vender</text>
         </g>
-        <g transform="translate(496 302)">
-          <rect width="170" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
-          <text x="85" y="25" text-anchor="middle">Chat y ofertas</text>
+        <g transform="translate(444 302)">
+          <rect width="206" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.16"/>
+          <text x="103" y="25" text-anchor="middle">Asistente de ventas</text>
         </g>
       </g>
     </g>
