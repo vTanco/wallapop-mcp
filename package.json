@@ -1,6 +1,6 @@
 {
   "name": "@vtanco/wallapop-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MCP server for Wallapop: search all of Spain, price studies, seller ratings, chat with sellers and make offers from Claude or any MCP client (unofficial).",
   "type": "module",
   "license": "MIT",
