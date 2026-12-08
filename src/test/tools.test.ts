@@ -34,6 +34,11 @@ const EXPECTED_TOOLS = [
   "list_reply_drafts",
   "send_reply_draft",
   "discard_reply_draft",
+  "list_my_listings",
+  "get_my_listing",
+  "update_listing",
+  "suggest_category",
+  "create_listing",
 ];
 
 interface ToolInfo {

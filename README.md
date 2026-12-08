@@ -70,7 +70,12 @@
 <sub>Prepara las respuestas a quien te escribe por tus anuncios, según tus reglas. Tú apruebas cada una.</sub><br>
 <sub><code>get_sales_inbox</code> <code>save_reply_draft</code> <code>send_reply_draft</code></sub>
 </td>
-<td width="33%" valign="top"></td>
+<td width="33%" valign="top">
+<img src="assets/icons/tag.svg" width="44" alt=""><br>
+<b>Crear y editar anuncios</b><br>
+<sub>Publica un anuncio con tus fotos o mejora el título, la descripción y el precio de los que ya tienes. Siempre con vista previa.</sub><br>
+<sub><code>create_listing</code> <code>update_listing</code></sub>
+</td>
 <td width="33%" valign="top"></td>
 </tr>
 </table>
@@ -84,6 +89,8 @@
 | *"Escríbele preguntando cuántos disparos tiene"* | Te enseña el mensaje, y cuando le das el visto bueno abre el chat y lo envía |
 | *"¿Me ha contestado alguien?"* | Solo los chats pendientes, con lo último que te han dicho |
 | *"Ofrécele 1.450 €"* | Calcula el total con envío y protección y, si confirmas, envía la oferta |
+| *"Mejora el anuncio de mi Insta360"* | Lee tu anuncio, propone título y descripción nuevos, te enseña el cambio y lo aplica cuando dices que sí |
+| *"Sube esta bici a 300 € con estas fotos"* | Busca la categoría, prepara el anuncio, te lo enseña y lo publica cuando lo apruebas |
 
 ### Así se ve un estudio de mercado
 
@@ -199,6 +206,18 @@ Las cookies se guardan en `~/.wallapop-mcp/cookies.json`, con permisos solo para
 | `get_saved_searches` · `create_saved_search` · `delete_saved_search` | Alertas de búsqueda | `keywords`, `searchId` |
 | `server_status` · `refresh_session` | Estado de la sesión | — |
 
+#### Tus anuncios · con login
+
+| Herramienta | Para qué | Parámetros principales |
+|---|---|---|
+| `list_my_listings` | Tus anuncios con precio, visitas, favoritos y chats | `status` (`published` o `sold`) |
+| `get_my_listing` | Un anuncio tal como lo ve el formulario de edición | `itemId` |
+| `update_listing` | Cambiar título, descripción, precio, estado, marca, categoría o envío. Las fotos se mantienen | `itemId`, campos a cambiar, `confirm` |
+| `suggest_category` | La categoría que Wallapop propone para un título | `title` |
+| `create_listing` | Publicar un anuncio nuevo con fotos de tu ordenador | `title`, `description`, `price`, `condition`, `categoryLeafId`, `images[]`, `confirm` |
+
+`update_listing` y `create_listing` no cambian nada hasta que se llaman con `confirm: true`: antes devuelven una vista previa para que la apruebes.
+
 #### Asistente de ventas · con login
 
 | Herramienta | Para qué | Parámetros principales |
@@ -268,7 +287,9 @@ Está pensado para es.wallapop.com. <code>market_study</code> se queda por defec
 - [x] Valoración y reseñas de vendedores
 - [x] `market_study` y `get_unread`
 - [x] Asistente de ventas con borradores que apruebas tú
+- [x] Crear y editar anuncios
 - [ ] Aceptar o rechazar ofertas recibidas desde el asistente
+- [ ] Reservar, marcar como vendido y cambiar fotos de un anuncio
 - [ ] Seguimiento de precios de un producto a lo largo del tiempo
 
 ¿Echas algo en falta? [Abre una issue](https://github.com/vTanco/wallapop-mcp/issues).
@@ -304,7 +325,7 @@ Se agradecen las issues y los PR. Si Wallapop cambia algo y una herramienta deja
 
 ## Créditos
 
-Basado en [WallpopMCP](https://github.com/AdeiTamayo/WallpopMCP) de **Adei Tamayo**, que hizo el trabajo de ingeniería inversa inicial. Este fork añade el inicio de sesión con cookies, el primer mensaje a vendedores, la valoración de vendedores, `market_study`, `get_unread`, el asistente de ventas y la instalación con `npx`.
+Basado en [WallpopMCP](https://github.com/AdeiTamayo/WallpopMCP) de **Adei Tamayo**, que hizo el trabajo de ingeniería inversa inicial. Este fork añade el inicio de sesión con cookies, el primer mensaje a vendedores, la valoración de vendedores, `market_study`, `get_unread`, el asistente de ventas, crear y editar anuncios y la instalación con `npx`.
 
 Licencia [MIT](LICENSE).
 
@@ -318,6 +339,7 @@ Licencia [MIT](LICENSE).
 - run a **one-call price study** (`market_study`): median and quartiles by condition, an offer guide, negotiation candidates and scam flags;
 - **check sellers**: average rating, review count, sales and reports received;
 - **message sellers** for the first time, track **unread chats** and send **offers**;
+- **create and edit your listings** (with a preview before anything changes);
 - act as a **sales assistant**: draft replies to buyers following your rules (minimum price, shipping, facts, tone) and send only the ones you approve.
 
 ```bash
