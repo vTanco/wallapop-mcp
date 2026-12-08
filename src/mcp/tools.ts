@@ -8,6 +8,7 @@ import { getSavedSearches, createSavedSearch, deleteSavedSearch } from "../clien
 import { favoriteListing, unfavoriteListing, resolveApiId } from "../client/favorites.js";
 import { getConversations, getConversationMessages, getPendingConversations, sendMessage, startConversation, makeOffer, evaluateOfferTarget } from "../client/chat.js";
 import { marketStudy } from "../client/market.js";
+import { listMyListings, getMyListing, updateListing, createListing, suggestCategories, CONDITIONS, CONDITION_LABELS } from "../client/listings.js";
 import { getSalesInbox, loadRules, setRules, effectiveRules, saveDraft, listDrafts, sendDraft, discardDraft } from "../client/sales.js";
 import { getListingById } from "../client/items.js";
 import { browserClient } from "../fallback/browserClient.js";
@@ -815,6 +816,126 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
     async (args) => {
       try {
         return textResult({ discarded: true, draft: discardDraft(args.draftId) });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  // ---------- your listings ----------
+
+  const conditionEnum = z.enum(CONDITIONS);
+  const conditionHelp = Object.entries(CONDITION_LABELS).map(([k, v]) => `${k} = ${v}`).join(", ");
+
+  server.registerTool(
+    "list_my_listings",
+    {
+      title: "List your listings",
+      annotations: A_READ_REMOTE,
+      description: "Your listings on Wallapop with id, title, price, views, favorites and chats. Auth required.",
+      inputSchema: { status: z.enum(["published", "sold"]).optional().describe("Default 'published'") },
+    },
+    async (args) => {
+      try {
+        return textResult(await listMyListings(session, args.status ?? "published"));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "get_my_listing",
+    {
+      title: "Read one of your listings",
+      annotations: A_READ_REMOTE,
+      description: "Current title, description, price, category, condition, shipping and counters of one of your listings, as the edit form sees it. Auth required.",
+      inputSchema: { itemId: z.string().describe("Listing id from list_my_listings") },
+    },
+    async (args) => {
+      try {
+        return textResult(await getMyListing(session, args.itemId));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "update_listing",
+    {
+      title: "Edit one of your listings",
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      description:
+        "Change the title, description, price, condition, brand, model, category or shipping of one of your listings. Only the fields you pass change; pictures are kept. Without confirm: true it only returns a preview of the changes: show it to the owner and call again with confirm: true once they approve. Auth required.",
+      inputSchema: {
+        itemId: z.string().describe("Listing id from list_my_listings"),
+        title: z.string().max(50).optional().describe("New title (max 50 characters)"),
+        description: z.string().max(640).optional().describe("New description (max 640 characters)"),
+        price: z.number().min(0).optional().describe("New price in EUR"),
+        condition: conditionEnum.optional().describe(conditionHelp),
+        brand: z.string().optional(),
+        model: z.string().optional(),
+        categoryLeafId: z.union([z.string(), z.number()]).optional().describe("Category leaf id, see suggest_category"),
+        shippingAllowed: z.boolean().optional().describe("Allow Wallapop shipping"),
+        maxWeightKg: z.number().positive().optional().describe("Shipping weight band in kg"),
+        confirm: z.boolean().optional().describe("true to apply the changes; otherwise only a preview"),
+      },
+    },
+    async (args) => {
+      try {
+        const { itemId, confirm, ...fields } = args;
+        return textResult(await updateListing(session, itemId, fields, { dryRun: confirm !== true }));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "suggest_category",
+    {
+      title: "Suggest a category for a new listing",
+      annotations: A_READ_REMOTE,
+      description: "Ask Wallapop which categories fit a product title. Use the first id as categoryLeafId in create_listing unless the owner prefers another. Auth required.",
+      inputSchema: { title: z.string().min(2).describe("Product title, e.g. 'Insta360 X5 cámara 360'") },
+    },
+    async (args) => {
+      try {
+        return textResult(await suggestCategories(session, args.title));
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "create_listing",
+    {
+      title: "Publish a new listing",
+      annotations: A_CREATE,
+      description:
+        "Create a listing from local image files. Without confirm: true it only validates the images and returns the exact listing that would be published: show it to the owner and call again with confirm: true once they approve. Location defaults to your pickup point or default search point. Auth required.",
+      inputSchema: {
+        title: z.string().min(1).max(50).describe("Title (max 50 characters)"),
+        description: z.string().max(640).describe("Description (max 640 characters)"),
+        price: z.number().min(0).describe("Price in EUR"),
+        condition: conditionEnum.describe(conditionHelp),
+        categoryLeafId: z.union([z.string(), z.number()]).describe("Category leaf id from suggest_category"),
+        images: z.array(z.string()).min(1).max(10).describe("Absolute paths to jpg, png or webp files; the first is the cover"),
+        brand: z.string().optional(),
+        model: z.string().optional(),
+        shippingAllowed: z.boolean().optional().describe("Allow Wallapop shipping (default true)"),
+        maxWeightKg: z.number().positive().optional().describe("Shipping weight band in kg"),
+        latitude: z.number().optional(),
+        longitude: z.number().optional(),
+        confirm: z.boolean().optional().describe("true to publish; otherwise only a preview"),
+      },
+    },
+    async (args) => {
+      try {
+        const { confirm, ...fields } = args;
+        return textResult(await createListing(session, fields, { dryRun: confirm !== true }));
       } catch (err) {
         return errorResult(err);
       }

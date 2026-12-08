@@ -24,6 +24,8 @@ export interface ApiRequestOptions {
   cookies?: Record<string, string>;
   headers?: Record<string, string>;
   followRedirects?: boolean;
+  /** Send once and never retry: for requests that must not run twice, like creating a listing. */
+  noRetry?: boolean;
 }
 
 export interface ApiResponse {
@@ -68,7 +70,7 @@ function buildHeaders(opts: ApiRequestOptions, userAgent: string): Record<string
       .map(([k, v]) => `${k}=${v}`)
       .join("; ");
   }
-  if (opts.body !== undefined) {
+  if (opts.body !== undefined && !(opts.body instanceof FormData)) {
     headers["Content-Type"] = "application/json";
   }
   return headers;
@@ -92,7 +94,7 @@ async function doFetch(
   const res = await fetch(fullUrl, {
     method: opts.method ?? "GET",
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: opts.body === undefined ? undefined : opts.body instanceof FormData ? opts.body : JSON.stringify(opts.body),
     redirect: opts.followRedirects ? "follow" : "manual",
   });
   const text = await res.text();
@@ -126,11 +128,12 @@ export async function apiRequest(opts: ApiRequestOptions): Promise<ApiResponse> 
   const pathWithQuery = opts.path + (q ? "?" + q : "");
   const baseUrl = opts.baseUrl ?? API_BASE;
   const fullUrl = baseUrl + pathWithQuery;
-  const signatureStages: Array<{ form: "path" | "full" } | null> = [null, { form: "path" }, { form: "full" }];
+  const signatureStages: Array<{ form: "path" | "full" } | null> = opts.noRetry ? [null] : [null, { form: "path" }, { form: "full" }];
+  const attempts = opts.noRetry ? 1 : 2;
   for (let i = 0; i < signatureStages.length; i++) {
     const stage = signatureStages[i];
     let lastError: unknown = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       const userAgent = pickUserAgent();
       const signature =
         stage === null ? null : generateXSignature(fullUrl, method, currentTimestampMillis(), stage.form);
