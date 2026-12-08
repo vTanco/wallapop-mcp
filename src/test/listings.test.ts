@@ -98,3 +98,12 @@ test("readImage: accepts images and rejects other files", () => {
   assert.throws(() => readImage(txt), /Unsupported/);
   assert.throws(() => readImage(path.join(dir, "no.jpg")), /not found/);
 });
+
+test("fashion listings are editable and keep a numeric size", () => {
+  const fashion: EditData = { ...edit, type: "fashion", type_attributes: { ...edit.type_attributes, size: { value: "12" }, gender: { value: "female" } } };
+  const p = buildUpdatePayload(fashion, { title: "Mochila" });
+  assert.equal(p.attributes.size, 12);
+  assert.equal(p.attributes.gender, "female");
+  assert.equal(p.attributes.title, "Mochila");
+  assert.equal(normalizeEditData(fashion).type, "fashion");
+});

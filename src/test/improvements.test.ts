@@ -58,6 +58,10 @@ test("audit: market position and flags", () => {
   const ok = auditFlags({ id: "2", title: "Insta360 X5 como nueva con factura", price: 355, market: m, daysListed: 2, views: 80, favorites: 5, conversations: 2, pictures: 6, descriptionLength: 400 });
   assert.deepEqual(ok.flags, []);
   assert.equal(marketPosition("x", 1, [1, 2]).median, undefined);
+  // Parts and cases far under the price are not comparables.
+  const moto = marketPosition("husqvarna 701", 7999, [20, 35, 60, 84, 150, 7500, 8350, 9099]);
+  assert.equal(moto.comparables, 3);
+  assert.equal(moto.median, 8350);
 });
 
 test("negotiations: refuses offers above the maximum and suggests the next step", () => {

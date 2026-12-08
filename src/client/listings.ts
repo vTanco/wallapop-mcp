@@ -32,6 +32,9 @@ export const CONDITION_LABELS: Record<Condition, string> = {
 
 // ---------- reading ----------
 
+/** Listing types that share the same edit form and payload (fashion adds size and gender). */
+export const EDITABLE_TYPES = ["consumer_goods", "fashion"];
+
 export interface EditData {
   id: string;
   title?: { original?: string };
@@ -50,6 +53,8 @@ export interface EditData {
 
 export interface MyListing {
   id: string;
+  /** consumer_goods or fashion */
+  type?: string;
   title: string;
   description: string;
   price?: number;
@@ -70,8 +75,8 @@ export async function getEditData(session: SessionManager, itemId: string): Prom
   const res = await apiRequest({ path: `/api/v3/items/${encodeURIComponent(itemId)}/edit`, query: { language: "es" }, ...session.authHeaders() });
   const data = res.json as EditData | null;
   if (!data?.id) throw new WallapopError(`Could not read listing ${itemId}. It must be one of your own listings.`, "LISTING_NOT_FOUND");
-  if (data.type && data.type !== "consumer_goods") {
-    throw new WallapopError(`Listing type '${data.type}' is not supported yet (only consumer goods, not cars, real estate or jobs).`, "LISTING_TYPE");
+  if (data.type && !EDITABLE_TYPES.includes(data.type)) {
+    throw new WallapopError(`Listing type '${data.type}' is not supported yet (only consumer goods and fashion, not cars, real estate or jobs).`, "LISTING_TYPE");
   }
   return data;
 }
@@ -82,6 +87,7 @@ export function normalizeEditData(d: EditData): MyListing {
   const leaf = d.taxonomy?.[d.taxonomy.length - 1];
   return {
     id: d.id,
+    type: d.type,
     title: d.title?.original ?? "",
     description: d.description?.original ?? "",
     price: d.price?.cash?.amount,
@@ -199,6 +205,8 @@ export function buildUpdatePayload(d: EditData, f: ListingFields): ItemPayload {
   const current = normalizeEditData(d);
   const attributes: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(current.attributes)) if (!SKIP_ATTRS.has(k)) attributes[k] = v;
+  // Fashion sizes are numeric ids in the payload, as the web sends them.
+  if (typeof attributes.size === "string" && /^\d+(\.\d+)?$/.test(attributes.size)) attributes.size = parseFloat(attributes.size);
   if (f.condition) attributes.condition = f.condition;
   if (f.brand !== undefined) attributes.brand = f.brand;
   if (f.model !== undefined) attributes.model = f.model;
