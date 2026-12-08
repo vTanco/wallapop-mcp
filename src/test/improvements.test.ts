@@ -8,6 +8,8 @@ import { checkPictureOrder, LISTING_ACTIONS } from "../client/listings.js";
 import { normalizeRequest } from "../client/offers.js";
 import { parsePubnubMessage, type Conversation } from "../client/chat.js";
 import { queryFromTitle, marketPosition, auditFlags } from "../client/audit.js";
+import { repostInput } from "../client/repost.js";
+import type { EditData } from "../client/listings.js";
 import { trackNegotiation, viewNegotiation, loadNegotiations, removeNegotiation } from "../client/negotiations.js";
 import { createAlert, matchAlert, loadAlerts, deleteAlert, type PriceAlert } from "../client/alerts.js";
 import type { ItemSummary } from "../types.js";
@@ -106,4 +108,44 @@ test("price alerts: matching, exclusions and price drops", () => {
   assert.equal(loadAlerts(file).length, 1);
   deleteAlert(a.id, file);
   assert.equal(loadAlerts(file).length, 0);
+});
+
+test("audit: model numbers lead the search", () => {
+  assert.deepEqual(queryFromTitle("Mochila de montaña Quechua NH100 30 L"), { search: "quechua nh100", match: "quechua nh100" });
+  assert.equal(queryFromTitle("CASCO 130R KODAIRA MATT BLACK").match, "casco 130r");
+  assert.equal(queryFromTitle("Volvo XC70 2005 camper").match, "volvo xc70");
+});
+
+test("audit: expired listings are flagged first", () => {
+  const { flags, tips } = auditFlags({ id: "1", title: "Lámpara de madera vintage", expired: true, pictures: 4, descriptionLength: 200 });
+  assert.ok(flags.includes("expired"));
+  assert.match(tips[0], /reactivate/);
+});
+
+test("repost: copies text, category, shipping, location, extra attributes and photos", () => {
+  const d: EditData = {
+    id: "old1",
+    title: { original: "Mochila Rip Curl" },
+    description: { original: "Con marcas de uso." },
+    taxonomy: [{ id: "12465", name: "Moda" }, { id: "9543", name: "Mochilas" }],
+    type: "fashion",
+    images: [
+      { id: "p1", urls: { big: "https://cdn.example/1.jpg?pictureSize=W800" } },
+      { id: "p2", urls: { medium: "https://cdn.example/2.jpg?pictureSize=W640" } },
+    ],
+    price: { cash: { amount: 10, currency: "EUR" } },
+    location: { latitude: 41.4, longitude: 2.1 },
+    type_attributes: { condition: { value: "good" }, up_to_kg: { value: "2.0" }, size: { value: "3" }, is_bulky: { value: "false" }, brand: { value: "Rip Curl" } },
+    shipping: { user_allows_shipping: true },
+  };
+  const r = repostInput(d);
+  assert.equal(r.title, "Mochila Rip Curl");
+  assert.equal(r.price, 10);
+  assert.equal(r.condition, "good");
+  assert.equal(r.brand, "Rip Curl");
+  assert.equal(String(r.categoryLeafId), "9543");
+  assert.equal(r.maxWeightKg, 2);
+  assert.equal(r.latitude, 41.4);
+  assert.deepEqual(r.extraAttributes, { size: 3, is_bulky: false });
+  assert.deepEqual(r.imageUrls, ["https://cdn.example/1.jpg?pictureSize=W1024", "https://cdn.example/2.jpg?pictureSize=W1024"]);
 });

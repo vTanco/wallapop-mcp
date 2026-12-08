@@ -257,7 +257,8 @@ Negociaciones y alertas se guardan solo en `~/.wallapop-mcp/`; no envían nada a
 | `create_listing` | Publicar un anuncio nuevo con fotos de tu ordenador | `title`, `description`, `price`, `condition`, `categoryLeafId`, `images[]`, `confirm` |
 | `set_listing_status` | Reservar o quitar la reserva, marcar como vendido, desactivar, activar, reactivar o borrar | `itemId`, `action`, `confirm` |
 | `add_listing_pictures` · `delete_listing_picture` · `reorder_listing_pictures` | Añadir fotos (hasta 10), quitar una o cambiar el orden y la portada | `itemId`, `images[]` / `pictureId` / `order[]`, `confirm` |
-| `audit_listings` | Revisión de todos tus anuncios: precio frente al mercado (sin piezas ni fundas), visitas por día, fotos, descripción y consejos | `itemIds`, `queries` |
+| `audit_listings` | Revisión de todos tus anuncios: anuncios caducados que nadie ve, precio frente al mercado (sin piezas ni fundas), visitas por día, fotos, descripción y consejos | `itemIds`, `queries` |
+| `repost_listing` | Vuelve a publicar un anuncio como nuevo (mismas fotos, texto, precio, categoría y envío) y borra el viejo, para que salga arriba en las búsquedas | `itemId`, `keepOld`, `confirm` |
 
 Las herramientas que cambian un anuncio no hacen nada hasta que se llaman con `confirm: true`: antes devuelven una vista previa para que la apruebes.
 
@@ -339,6 +340,7 @@ Está pensado para es.wallapop.com. <code>market_study</code> se queda por defec
 - [x] Alertas de precio y seguimiento de negociaciones
 - [x] Mensajes en tiempo real y bandeja de más de 30 chats
 - [x] Comprobación diaria de que la API de Wallapop sigue funcionando
+- [x] Volver a publicar anuncios antiguos y detectar los caducados
 - [ ] Historial de precios de un producto a lo largo del tiempo
 
 ¿Echas algo en falta? [Abre una issue](https://github.com/vTanco/wallapop-mcp/issues).

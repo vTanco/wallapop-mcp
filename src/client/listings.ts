@@ -49,6 +49,8 @@ export interface EditData {
   type_attributes?: Record<string, { value?: string; text?: string } | undefined>;
   shipping?: { item_is_shippable?: boolean; user_allows_shipping?: boolean; cost_configuration_id?: string };
   counters?: { views?: number; favorites?: number; conversations?: number };
+  expired?: { flag?: boolean };
+  invalid_fields?: unknown[];
 }
 
 export interface MyListing {
@@ -67,6 +69,9 @@ export interface MyListing {
   pictures: number;
   pictureIds: string[];
   counters?: { views?: number; favorites?: number; conversations?: number };
+  /** Expired listings stay in your list but nobody else can see them until reactivated. */
+  expired: boolean;
+  invalidFields: string[];
   url?: string;
 }
 
@@ -104,6 +109,8 @@ export function normalizeEditData(d: EditData): MyListing {
     pictures: Array.isArray(d.images) ? d.images.length : 0,
     pictureIds: Array.isArray(d.images) ? (d.images as Array<{ id?: string }>).map((i) => i?.id).filter((x): x is string => Boolean(x)) : [],
     counters: d.counters,
+    expired: Boolean(d.expired?.flag),
+    invalidFields: (d.invalid_fields ?? []).map((f) => (typeof f === "string" ? f : JSON.stringify(f))),
     url: d.share_url,
   };
 }
@@ -241,13 +248,16 @@ export interface NewListing extends ListingFields {
   categoryLeafId: string | number;
   /** Local image files (jpg, png, webp). The first one is the cover. */
   images: string[];
+  /** Other attributes to keep, e.g. size and gender of fashion listings or is_bulky. */
+  extraAttributes?: Record<string, unknown>;
 }
 
 export function buildCreatePayload(f: NewListing, uploadId: string): ItemPayload {
   checkFields(f);
   const lat = f.latitude ?? config.pickupLat ?? config.defaultLat;
   const lng = f.longitude ?? config.pickupLng ?? config.defaultLng;
-  const attributes: Record<string, unknown> = { condition: f.condition };
+  const attributes: Record<string, unknown> = { ...(f.extraAttributes ?? {}) };
+  if (f.condition) attributes.condition = f.condition;
   if (f.brand) attributes.brand = f.brand;
   if (f.model) attributes.model = f.model;
   attributes.title = f.title.trim();
@@ -296,6 +306,12 @@ export async function updateListing(
 ): Promise<{ dryRun: boolean; changes: ListingChange[]; listing: MyListing }> {
   const data = await getEditData(session, itemId);
   const before = normalizeEditData(data);
+  if (before.expired && !opts.dryRun) {
+    throw new WallapopError(
+      "This listing has expired: nobody can see it and Wallapop rejects edits. Reactivate it first with set_listing_status (action reactivate), or repost it with repost_listing.",
+      "LISTING_EXPIRED"
+    );
+  }
   const changes = diffListing(before, f);
   if (changes.length === 0) return { dryRun: Boolean(opts.dryRun), changes, listing: before };
   const payload = buildUpdatePayload(data, f);
