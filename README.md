@@ -11,7 +11,7 @@
 
 **Busca en toda España, haz estudios de precio en un minuto, comprueba a los vendedores<br>y negocia por chat sin salir de tu conversación con Claude.**
 
-[Qué puedes hacer](#qué-puedes-hacer) · [Instalación](#instalación) · [Iniciar sesión](#iniciar-sesión) · [Herramientas](#herramientas) · [Cómo funciona](#cómo-funciona) · [FAQ](#preguntas-frecuentes) · [English](#english)
+[Qué puedes hacer](#qué-puedes-hacer) · [Asistente de ventas](#asistente-de-ventas) · [Instalación](#instalación) · [Iniciar sesión](#iniciar-sesión) · [Herramientas](#herramientas) · [Cómo funciona](#cómo-funciona) · [FAQ](#preguntas-frecuentes) · [English](#english)
 
 </div>
 
@@ -63,6 +63,16 @@
 <sub><code>make_offer</code></sub>
 </td>
 </tr>
+<tr>
+<td width="33%" valign="top">
+<img src="assets/icons/chat.svg" width="44" alt=""><br>
+<b>Asistente de ventas</b><br>
+<sub>Prepara las respuestas a quien te escribe por tus anuncios, según tus reglas. Tú apruebas cada una.</sub><br>
+<sub><code>get_sales_inbox</code> <code>save_reply_draft</code> <code>send_reply_draft</code></sub>
+</td>
+<td width="33%" valign="top"></td>
+<td width="33%" valign="top"></td>
+</tr>
 </table>
 
 ### Pídeselo con tus palabras
@@ -85,6 +95,33 @@ Un estudio real hecho con `market_study` en unos 90 segundos:
 - **Precio por estado.** Cada punto es un anuncio. La franja marca dónde está la mitad central de los precios y la raya, la mediana. En rojo, los que tienen alguna alerta: precio demasiado bajo, vendedor sin reseñas ni ventas, muchas denuncias o palabras típicas de estafa.
 - **Guía de oferta.** Dónde abrir, qué es un buen cierre y de qué precio no pasar.
 - **Candidatos.** Los anuncios con más margen para negociar, con el porqué (días publicado, favoritos, valoración del vendedor, distancia) y una oferta sugerida.
+
+## Asistente de ventas
+
+Si vendes en Wallapop, Claude puede llevarte los chats: lee lo que te escriben, prepara cada respuesta siguiendo tus reglas y **solo envía lo que tú apruebas**.
+
+```text
+Tú:     Contesta a la gente que me ha escrito
+Claude: Tienes 3 chats pendientes.
+        Cámara GoPro · Laura ofrece 180 € (tu mínimo es 200 €)
+          → "Hola Laura, gracias. Por 210 € es tuya, con envío por Wallapop."
+        Bicicleta · Marcos: "Pásame tu WhatsApp"   ⚠ quiere salir de la app
+          → "Prefiero hablarlo por aquí, ¿qué te gustaría saber?"
+        ¿Envío las dos?
+Tú:     Sí
+```
+
+1. **Tus reglas, una vez.** Precio mínimo, si haces envíos, dónde entregas en mano, qué incluye el producto y el tono. Se guardan en `~/.wallapop-mcp/sales-rules.json`, para todos tus anuncios o para cada uno. Si un anuncio no tiene precio mínimo, Claude te lo pregunta antes de negociar.
+2. **Borradores, no envíos.** Las respuestas quedan en una cola local. Tú las revisas, las cambias si quieres y das el visto bueno.
+3. **Salvaguardas.**
+   - No se envía nada por debajo de tu precio mínimo, salvo que lo autorices.
+   - Si el comprador escribe algo nuevo mientras revisas, el borrador se bloquea y hay que rehacerlo.
+   - Avisa cuando alguien pide WhatsApp o teléfono, pagar por Bizum o transferencia, usar otro transportista o manda enlaces.
+
+En clientes que admiten prompts MCP, usa el prompt **`sales_assistant`** para arrancarlo. En los demás, basta con pedírselo: *"Contesta a la gente que me ha escrito por mis anuncios"*.
+
+> [!TIP]
+> Puedes programar una tarea que lo ejecute cada hora: preparará los borradores y los tendrás esperando cuando abras Claude (`list_reply_drafts`). Sin ti delante, solo prepara; nunca envía.
 
 ## Instalación
 
@@ -162,6 +199,16 @@ Las cookies se guardan en `~/.wallapop-mcp/cookies.json`, con permisos solo para
 | `get_saved_searches` · `create_saved_search` · `delete_saved_search` | Alertas de búsqueda | `keywords`, `searchId` |
 | `server_status` · `refresh_session` | Estado de la sesión | — |
 
+#### Asistente de ventas · con login
+
+| Herramienta | Para qué | Parámetros principales |
+|---|---|---|
+| `get_sales_inbox` | Chats en los que vendes: qué dice el comprador, tus reglas para ese anuncio, alertas y borrador pendiente | `onlyPending`, `itemId` |
+| `get_sales_rules` · `set_sales_rules` | Tus reglas: precio mínimo, envío, entrega en mano, datos del producto, tono | `scope` (`defaults` o id del anuncio), `minPrice`, `facts`... |
+| `save_reply_draft` | Guarda una respuesta sin enviarla y avisa de problemas | `conversationId`, `text`, `note` |
+| `list_reply_drafts` · `discard_reply_draft` | Borradores pendientes, enviados o descartados | `status`, `draftId` |
+| `send_reply_draft` | Envía un borrador aprobado | `draftId`, `text` (editado), `allowBelowFloor` |
+
 > [!TIP]
 > Las herramientas que escriben o envían algo están marcadas para que tu cliente MCP te pida confirmación. Aun así, pide a tu asistente que **te enseñe cada mensaje y oferta antes de enviarlos**.
 
@@ -220,7 +267,8 @@ Está pensado para es.wallapop.com. <code>market_study</code> se queda por defec
 - [x] Primer mensaje a un vendedor
 - [x] Valoración y reseñas de vendedores
 - [x] `market_study` y `get_unread`
-- [ ] **Asistente de ventas:** prepara respuestas a quien te escribe por tus anuncios, siguiendo tus reglas, y tú apruebas cada una antes de enviarla
+- [x] Asistente de ventas con borradores que apruebas tú
+- [ ] Aceptar o rechazar ofertas recibidas desde el asistente
 - [ ] Seguimiento de precios de un producto a lo largo del tiempo
 
 ¿Echas algo en falta? [Abre una issue](https://github.com/vTanco/wallapop-mcp/issues).
@@ -256,7 +304,7 @@ Se agradecen las issues y los PR. Si Wallapop cambia algo y una herramienta deja
 
 ## Créditos
 
-Basado en [WallpopMCP](https://github.com/AdeiTamayo/WallpopMCP) de **Adei Tamayo**, que hizo el trabajo de ingeniería inversa inicial. Este fork añade el inicio de sesión con cookies, el primer mensaje a vendedores, la valoración de vendedores, `market_study`, `get_unread` y la instalación con `npx`.
+Basado en [WallpopMCP](https://github.com/AdeiTamayo/WallpopMCP) de **Adei Tamayo**, que hizo el trabajo de ingeniería inversa inicial. Este fork añade el inicio de sesión con cookies, el primer mensaje a vendedores, la valoración de vendedores, `market_study`, `get_unread`, el asistente de ventas y la instalación con `npx`.
 
 Licencia [MIT](LICENSE).
 
@@ -269,7 +317,8 @@ Licencia [MIT](LICENSE).
 - **search** all of Spain with price, category, distance and sort filters;
 - run a **one-call price study** (`market_study`): median and quartiles by condition, an offer guide, negotiation candidates and scam flags;
 - **check sellers**: average rating, review count, sales and reports received;
-- **message sellers** for the first time, track **unread chats** and send **offers**.
+- **message sellers** for the first time, track **unread chats** and send **offers**;
+- act as a **sales assistant**: draft replies to buyers following your rules (minimum price, shipping, facts, tone) and send only the ones you approve.
 
 ```bash
 claude mcp add wallapop -- npx -y @vtanco/wallapop-mcp
