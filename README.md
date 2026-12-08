@@ -9,7 +9,7 @@
 [![node](https://img.shields.io/badge/node-%E2%89%A520-13c1ac)](https://nodejs.org)
 [![MCP](https://img.shields.io/badge/Model_Context_Protocol-server-13c1ac)](https://modelcontextprotocol.io)
 
-**Busca en toda España, haz estudios de precio en un minuto, comprueba a los vendedores<br>y negocia por chat sin salir de tu conversación con Claude.**
+**Para comprar:** busca en toda España, haz estudios de precio en un minuto, comprueba a los vendedores y negocia por chat.<br>**Para vender:** publica y mejora tus anuncios, y deja que Claude prepare las respuestas a tus compradores.<br>Todo sin salir de tu conversación con Claude.
 
 [Qué puedes hacer](#qué-puedes-hacer) · [Asistente de ventas](#asistente-de-ventas) · [Instalación](#instalación) · [Iniciar sesión](#iniciar-sesión) · [Herramientas](#herramientas) · [Cómo funciona](#cómo-funciona) · [FAQ](#preguntas-frecuentes) · [English](#english)
 
@@ -161,7 +161,7 @@ Cambia las coordenadas por las de tu ciudad. Sin iniciar sesión ya puedes busca
 
 ## Iniciar sesión
 
-Solo hace falta para chatear, ofertar y gestionar favoritos o alertas. El MCP usa la sesión de tu navegador: **tu contraseña nunca pasa por él**.
+Hace falta para todo lo que toca tu cuenta: chatear y ofertar, crear y editar tus anuncios, el asistente de ventas, y gestionar favoritos y alertas. El MCP usa la sesión de tu navegador: **tu contraseña nunca pasa por él**.
 
 1. Entra en [es.wallapop.com](https://es.wallapop.com) con tu cuenta (vale también con Google o Apple).
 2. Instala la extensión [Cookie-Editor](https://cookie-editor.com) y, con Wallapop abierto, pulsa **Export → JSON**.
@@ -347,4 +347,4 @@ claude mcp add wallapop -- npx -y @vtanco/wallapop-mcp
 pbpaste | npx -y @vtanco/wallapop-mcp import-cookies   # optional: log in with your browser cookies
 ```
 
-Search and analysis work without logging in. For chat and offers, export your es.wallapop.com cookies as JSON (Cookie-Editor) and import them as shown; they stay in `~/.wallapop-mcp/` on your machine and everything runs locally. Tools that send something are annotated so MCP clients ask for confirmation. Not affiliated with Wallapop; the internal API it uses may change at any time.
+Search and analysis work without logging in. For chat, offers, your listings and the sales assistant, export your es.wallapop.com cookies as JSON (Cookie-Editor) and import them as shown; they stay in `~/.wallapop-mcp/` on your machine and everything runs locally. Tools that send something are annotated so MCP clients ask for confirmation. Not affiliated with Wallapop; the internal API it uses may change at any time.
