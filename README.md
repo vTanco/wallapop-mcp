@@ -230,6 +230,7 @@ Las cookies se guardan en `~/.wallapop-mcp/cookies.json`, con permisos solo para
 | `list_conversations` · `get_messages` | Bandeja de entrada (30 chats por página, hasta 300) y conversación completa | `pages`, `conversationId` |
 | `wait_for_messages` | Espera a que te escriban y devuelve los mensajes en cuanto llegan, por el mismo canal en tiempo real que la app | `timeoutSeconds` |
 | `send_message` | Responder en un chat que ya existe | `conversationId`, `text` |
+| `archive_conversations` | Archivar chats (los quita de la bandeja sin borrarlos ni avisar al otro) o desarchivarlos con `archive: false` | `conversationIds`, `archive` |
 | `make_offer` | Enviar una oferta de compra (si la aceptan, se paga) | `itemId`, `amount` |
 | `favorite_listing` · `unfavorite_listing` | Favoritos | `itemId` |
 | `get_saved_searches` · `create_saved_search` · `delete_saved_search` | Alertas de búsqueda | `keywords`, `searchId` |
@@ -391,7 +392,7 @@ Licencia [MIT](LICENSE).
 - **search** all of Spain with price, category, distance and sort filters;
 - run a **one-call price study** (`market_study`): median and quartiles by condition, an offer guide, negotiation candidates and scam flags;
 - **check sellers**: average rating, review count, sales and reports received;
-- **message sellers** for the first time, track **unread chats** and send **offers**;
+- **message sellers** for the first time, track **unread chats**, **archive** finished ones and send **offers**;
 - **create, edit and manage your listings**: reserve, mark sold, hide, photos, and an audit of every listing against the market (with a preview before anything changes);
 - **accept or reject offers** buyers make on your listings;
 - keep **price alerts** and a **negotiation tracker** that tells you whom to answer or remind, and **wait for new messages** in real time;

@@ -6,7 +6,7 @@ import { SessionManager } from "../client/auth.js";
 import { config, hasSessionFile, serverVersion } from "../config.js";
 import { getSavedSearches, createSavedSearch, deleteSavedSearch } from "../client/savedSearches.js";
 import { favoriteListing, unfavoriteListing, resolveApiId } from "../client/favorites.js";
-import { getConversations, getConversationMessages, getPendingConversations, sendMessage, startConversation, makeOffer, evaluateOfferTarget, waitForMessages } from "../client/chat.js";
+import { getConversations, getConversationMessages, getPendingConversations, sendMessage, startConversation, makeOffer, evaluateOfferTarget, waitForMessages, setConversationsArchived } from "../client/chat.js";
 import { marketStudy } from "../client/market.js";
 import {
   listMyListings,
@@ -594,6 +594,27 @@ export function registerAuthTools(server: McpServer, session: SessionManager): v
       try {
         await sendMessage(session, args.conversationId, args.text);
         return textResult({ sent: true, conversationId: args.conversationId, text: args.text });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "archive_conversations",
+    {
+      title: "Archive or unarchive chats",
+      annotations: A_TOGGLE,
+      description:
+        "Archive chats (hide them from the inbox) or bring them back with archive=false. The other user is not notified, nothing is deleted, and a new message in an archived chat returns it to the inbox. Up to 50 conversation ids per call (see list_conversations). Auth required.",
+      inputSchema: {
+        conversationIds: z.array(z.string()).min(1).max(50).describe("Conversation hashes (see list_conversations)"),
+        archive: z.boolean().optional().describe("true to archive (default), false to unarchive"),
+      },
+    },
+    async (args) => {
+      try {
+        return textResult(await setConversationsArchived(session, args.conversationIds, args.archive ?? true));
       } catch (err) {
         return errorResult(err);
       }
