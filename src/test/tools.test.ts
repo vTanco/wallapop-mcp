@@ -26,6 +26,7 @@ const EXPECTED_TOOLS = [
   "get_messages",
   "start_conversation",
   "send_message",
+  "archive_conversations",
   "make_offer",
   "get_sales_inbox",
   "get_sales_rules",

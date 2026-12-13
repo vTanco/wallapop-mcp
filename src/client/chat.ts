@@ -515,3 +515,43 @@ export async function waitForMessages(
   }
   return { events, waitedSeconds: Math.round((Date.now() - started) / 1000), networkErrors };
 }
+
+export interface ArchiveResult {
+  archived: boolean;
+  conversationIds: string[];
+  /** True when Wallapop answered 409: the chats were already in that state. */
+  alreadyInThatState?: boolean;
+}
+
+/**
+ * Builds the request the web chat sends to archive or unarchive chats:
+ * PUT api/v3/instant-messaging/conversations/{archive|unarchive} {conversation_ids}.
+ */
+export function buildArchiveRequest(conversationIds: string[], archive: boolean): { method: string; path: string; body: { conversation_ids: string[] } } {
+  const ids = [...new Set(conversationIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) throw new WallapopError("Give at least one conversation id.", "NO_CONVERSATION");
+  if (ids.length > 50) throw new WallapopError("Archive at most 50 conversations per call.", "TOO_MANY");
+  return {
+    method: "PUT",
+    path: `/api/v3/instant-messaging/conversations/${archive ? "archive" : "unarchive"}`,
+    body: { conversation_ids: ids },
+  };
+}
+
+/**
+ * Archive (hide from the inbox) or unarchive chats. The other user is not notified,
+ * and a new message in an archived chat brings it back to the inbox.
+ */
+export async function setConversationsArchived(session: SessionManager, conversationIds: string[], archive = true): Promise<ArchiveResult> {
+  const req = buildArchiveRequest(conversationIds, archive);
+  await session.ensureFreshToken();
+  try {
+    await apiRequest({ ...req, ...session.authHeaders() });
+    return { archived: archive, conversationIds: req.body.conversation_ids };
+  } catch (err) {
+    if ((err as { status?: number }).status === 409) {
+      return { archived: archive, conversationIds: req.body.conversation_ids, alreadyInThatState: true };
+    }
+    throw err;
+  }
+}
