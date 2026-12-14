@@ -10,20 +10,26 @@ import { searchProducts } from "../src/client/search.js";
 import { getListingById } from "../src/client/items.js";
 import { getSellerById, getSellerStats } from "../src/client/users.js";
 import { listCategories } from "../src/client/categories.js";
+import { WallapopBlockedError } from "../src/types.js";
 
 interface Check {
   name: string;
   ok: boolean;
+  /** Wallapop refused the request (403/captcha) or a check was skipped because an earlier one was refused. */
+  blocked?: boolean;
   detail: string;
   ms: number;
 }
+
+class SkippedError extends Error {}
 
 async function check(name: string, fn: () => Promise<string>): Promise<Check> {
   const t = Date.now();
   try {
     return { name, ok: true, detail: await fn(), ms: Date.now() - t };
   } catch (err) {
-    return { name, ok: false, detail: err instanceof Error ? err.message : String(err), ms: Date.now() - t };
+    const blocked = err instanceof WallapopBlockedError || err instanceof SkippedError;
+    return { name, ok: false, blocked, detail: err instanceof Error ? err.message : String(err), ms: Date.now() - t };
   }
 }
 
@@ -45,7 +51,7 @@ async function main(): Promise<void> {
   );
   checks.push(
     await check("listing", async () => {
-      if (!itemId) throw new Error("no listing id from search");
+      if (!itemId) throw new SkippedError("skipped: no listing id because search failed");
       const l = await getListingById(itemId);
       if (!l.title || typeof l.price !== "number") throw new Error("listing without title or price");
       sellerId ??= l.sellerId;
@@ -54,7 +60,7 @@ async function main(): Promise<void> {
   );
   checks.push(
     await check("seller", async () => {
-      if (!sellerId) throw new Error("no seller id from search or listing");
+      if (!sellerId) throw new SkippedError("skipped: no seller id because search failed");
       const s = await getSellerById(sellerId);
       if (!s.id) throw new Error("seller without id");
       const st = await getSellerStats(sellerId);
@@ -71,7 +77,12 @@ async function main(): Promise<void> {
   );
 
   const ok = checks.every((c) => c.ok);
-  console.log(JSON.stringify({ ok, version: serverVersion, checks }, null, 2));
+  // "blocked": every failure is Wallapop refusing this machine (e.g. CloudFront blocking some cloud IPs),
+  // which says nothing about the endpoints themselves.
+  const failed = checks.filter((c) => !c.ok);
+  const status = ok ? "ok" : failed.every((c) => c.blocked) && failed.some((c) => !(c.detail.startsWith("skipped"))) ? "blocked" : "failed";
+  console.log(JSON.stringify({ ok, status, version: serverVersion, checks }, null, 2));
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `status=${status}\n`);
 
   const i = process.argv.indexOf("--report");
   if (i > 0 && process.argv[i + 1]) {
@@ -89,7 +100,8 @@ async function main(): Promise<void> {
       ].join("\n")
     );
   }
-  if (!ok) process.exit(1);
+  if (status === "failed") process.exit(1);
+  if (status === "blocked") console.error("::warning::Wallapop blocked this machine (403). Endpoints not verified; no issue opened.");
 }
 
 main().catch((err) => {

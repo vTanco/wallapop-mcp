@@ -25,7 +25,7 @@ jobs:
         run: npm run --silent health -- --report report.md
         continue-on-error: true
       - name: Open or update the issue
-        if: steps.check.outcome == 'failure'
+        if: steps.check.outcome == 'failure' && steps.check.outputs.status != 'blocked'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -39,7 +39,7 @@ jobs:
           fi
           exit 1
       - name: Close the issue when it works again
-        if: steps.check.outcome == 'success'
+        if: steps.check.outputs.status == 'ok'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
